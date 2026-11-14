@@ -164,6 +164,10 @@ def scrape_naukri_jobs(
                             desc_el = card.query_selector(".job-desc, [class*='job-desc'], .tags-gt")
                             desc = desc_el.inner_text().strip() if desc_el else ""
 
+                            # Posted Date / Freshness
+                            date_el = card.query_selector(".styles_job-post-day__d20jp, [class*='post-day'], [class*='date']")
+                            posted_date = date_el.inner_text().strip() if date_el else "Recent"
+
                             # Filter by max experience
                             if min_exp > max_target_exp:
                                 continue
@@ -177,6 +181,7 @@ def scrape_naukri_jobs(
                                 "max_exp":      max_exp,
                                 "location":     job_location,
                                 "salary":       salary,
+                                "posted_date":  posted_date,
                                 "description":  desc,
                                 "apply_url":    apply_url,
                                 "search_query": f"{kw} in {loc_label}",

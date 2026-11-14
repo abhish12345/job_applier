@@ -15,10 +15,26 @@ Automates the Naukri native "Apply" flow:
 import sys
 import time
 import random
+import re
 from playwright.sync_api import Page
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
+IGNORE_DOMAINS = {
+    "naukri.com", "infoedge.com", "example.com", "company.com", "domain.com", "w3.org"
+}
+
+
+def extract_emails_from_text(text: str) -> list[str]:
+    raw = EMAIL_REGEX.findall(text)
+    clean = []
+    for e in raw:
+        d = e.split("@")[-1].lower()
+        if d not in IGNORE_DOMAINS and len(e) < 60:
+            clean.append(e.lower())
+    return list(set(clean))
 
 
 def _js_click_el(page: Page, element) -> None:
@@ -215,8 +231,21 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict) -> dict:
             result["message"] = "No apply URL"
             return result
 
-        page.goto(url, wait_until="load", timeout=35000)
+        page.goto(url, wait_until="domcontentloaded", timeout=35000)
         time.sleep(random.uniform(2.0, 3.0))
+
+        # Extract full job description and recruiter contact details from page
+        try:
+            desc_el = page.query_selector(
+                ".styles_job-desc-container__txpYf, .dang-inner-html, [class*='job-desc'], .job-desc"
+            )
+            full_desc = desc_el.inner_text().strip() if desc_el else ""
+            result["description"] = full_desc
+
+            body_text = page.inner_text("body")
+            result["emails"] = extract_emails_from_text(body_text)
+        except Exception:
+            pass
 
         # Check if already applied
         already = page.query_selector(

@@ -284,6 +284,19 @@ def run_pipeline():
                         result = auto_apply_to_job(page2, job, candidate_data)
                         db.save_application(result)
 
+                        # Update job description and save any recruiter emails found on the page
+                        if result.get("description"):
+                            db.jobs.update_one({"job_id": job.get("job_id")}, {"$set": {"description": result["description"]}})
+                        for em in result.get("emails", []):
+                            rec = {
+                                "email":   em,
+                                "company": company_clean,
+                                "title":   title_clean,
+                                "source":  "naukri_job_page",
+                            }
+                            if db.save_email(rec):
+                                print(f"[Apply] 📧 Discovered recruiter email: {em}")
+
                         if result["status"] == "applied":
                             print(f"[Apply] ✅ Applied: {result['message']}")
                             applied_count += 1

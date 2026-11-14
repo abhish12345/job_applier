@@ -107,6 +107,52 @@ def _generate_intro_note(job: dict, your_name: str, your_role: str,
     )
 
 
+def _generate_ai_screening_answer(
+    question: str,
+    candidate: dict,
+    job: dict,
+    ollama_base: str = "",
+    ollama_model: str = "",
+) -> str:
+    """Generate dynamic screening answer using Ollama AI with intelligent fallback templates."""
+    if ollama_base and ollama_model:
+        try:
+            prompt = (
+                f"Candidate: {candidate.get('name', 'Candidate')}, {candidate.get('role', 'AI/ML Engineer')} "
+                f"({candidate.get('exp', '2.5 years')} exp). Key Skills: {candidate.get('skills')}.\n"
+                f"Target Job: {job.get('title', 'AI Engineer')} at {job.get('company', 'Company')}.\n\n"
+                f"Answer this job screening question concisely (15-25 words maximum):\n"
+                f"Question: \"{question}\"\n"
+                "Return ONLY the exact answer string. No greetings, quotes, or preamble."
+            )
+            resp = requests.post(
+                f"{ollama_base}/api/generate",
+                json={
+                    "model": ollama_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {"num_predict": 60, "temperature": 0.3}
+                },
+                timeout=8,
+            )
+            if resp.status_code == 200:
+                answer = resp.json().get("response", "").strip().strip('"').strip("'")
+                if answer and len(answer) > 2:
+                    return answer
+        except Exception:
+            pass
+
+    # Fallback templates if AI is not enabled or unreachable
+    q_lower = question.lower()
+    if any(k in q_lower for k in ["certif", "course", "training"]):
+        return "Certified in Machine Learning, Deep Learning, and Generative AI pipelines."
+    if any(k in q_lower for k in ["why", "interest", "fit", "reason"]):
+        return f"Passionate about deploying scalable ML/AI models with hands-on expertise in {candidate.get('role', 'AI/ML')}."
+    if any(k in q_lower for k in ["project", "achievement", "describe", "explain"]):
+        return "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI."
+    return f"Experienced in {candidate.get('skills', 'Python, Machine Learning, Deep Learning')} with strong delivery track record."
+
+
 def _handle_screening_questions(modal, candidate: dict) -> list[str]:
     """
     Auto-detect and fill screening questions inside Wellfound apply modal:
@@ -131,8 +177,17 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
         const textareas = m.querySelectorAll('textarea');
         for (const ta of textareas) {
             if (!ta.value.trim() && !ta.disabled) {
-                setVal(ta, c.intro_note || `I am an ${c.role} with hands-on experience building ML pipelines and deploying scalable models. Excited to contribute to this team.`);
-                logs.push(`Filled textarea [${ta.name || 'note'}]`);
+                const taCtx = `${ta.name || ''} ${ta.placeholder || ''} ${ta.id || ''}`.toLowerCase();
+                if (/why|reason|interest/i.test(taCtx)) {
+                    setVal(ta, c.why_company || `Passionate about deploying scalable ML/AI models with hands-on expertise in ${c.role || 'AI/ML'}.`);
+                    logs.push(`Filled textarea [why us]`);
+                } else if (/project|achievement|describe/i.test(taCtx)) {
+                    setVal(ta, c.project_desc || 'Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.');
+                    logs.push(`Filled textarea [project]`);
+                } else {
+                    setVal(ta, c.intro_note || `I am an ${c.role} with hands-on experience building ML pipelines and deploying scalable models. Excited to contribute to this team.`);
+                    logs.push(`Filled textarea [${ta.name || 'note'}]`);
+                }
             }
         }
 
@@ -195,6 +250,18 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/offer.*hand|any.*offer|competing.*offer|other.*offer/i.test(ctx)) {
                 setVal(inp, c.offers_in_hand || '1');
                 logs.push(`Filled offers in hand: ${c.offers_in_hand || '1'}`);
+            } else if (/certif|course|training/i.test(ctx)) {
+                setVal(inp, c.certifications || 'Certified in Machine Learning, Deep Learning, and Generative AI pipelines.');
+                logs.push(`Filled certifications`);
+            } else if (/why.*(join|us|company)|reason.*interest/i.test(ctx)) {
+                setVal(inp, c.why_company || `Passionate about deploying scalable ML/AI models with hands-on expertise in ${c.role || 'AI/ML'}.`);
+                logs.push(`Filled why company`);
+            } else if (/project|achievement|describe|explain/i.test(ctx)) {
+                setVal(inp, c.project_desc || 'Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.');
+                logs.push(`Filled project description`);
+            } else if (/skill|tech|tool|stack/i.test(ctx)) {
+                setVal(inp, c.skills || 'Python, Machine Learning, Deep Learning, PyTorch, LLMs, FastAPI, MongoDB');
+                logs.push(`Filled technical stack`);
             } else {
                 setVal(inp, 'Yes');
                 logs.push(`Filled default 'Yes' for [${label || name}]`);
@@ -449,6 +516,12 @@ def auto_apply_to_job(
             ollama_base, ollama_model, max_note_words
         )
 
+        why_company_answer = _generate_ai_screening_answer(
+            f"Why are you interested in joining {job.get('company', 'this company')} as {job.get('title', 'an engineer')}?",
+            {"name": your_name, "role": your_role, "skills": your_skills, "exp": your_exp},
+            job, ollama_base, ollama_model
+        )
+
         candidate_data = {
             "name":                  your_name,
             "role":                  your_role,
@@ -458,15 +531,18 @@ def auto_apply_to_job(
             "linkedin":              your_linkedin,
             "github":                your_github,
             "portfolio":             your_portfolio,
-            "current_ctc":           current_ctc,
-            "expected_ctc":          expected_ctc,
-            "notice_period":         notice_period,
-            "highest_qualification": highest_qualification,
-            "current_location":      current_location,
-            "offers_in_hand":        offers_in_hand,
-            "relevant_exp":          relevant_experience,
+            "current_ctc":           current_ctc or "5.19 LPA",
+            "expected_ctc":          expected_ctc or "8.50 LPA",
+            "notice_period":         notice_period or "30 days",
+            "highest_qualification": highest_qualification or "B.Tech in Electronics & Communication",
+            "current_location":      current_location or "Noida, UP",
+            "offers_in_hand":        offers_in_hand or "1",
+            "relevant_exp":          relevant_experience or "2 years",
             "salary":                expected_ctc or "8.50 LPA",
             "intro_note":            intro_note,
+            "why_company":           why_company_answer,
+            "certifications":        "Certified in Machine Learning, Deep Learning, and Generative AI pipelines.",
+            "project_desc":          "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.",
         }
 
         # ── Auto-fill screening questions & textareas ─────────────

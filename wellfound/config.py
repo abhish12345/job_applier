@@ -78,8 +78,8 @@ class WellfoundConfig:
 
     # ── Screening & Compensation ─────────────────────────────────
     CURRENT_CTC           = os.getenv("CURRENT_CTC", "5.19 LPA")
-    EXPECTED_CTC          = os.getenv("EXPECTED_CTC", "9.00 LPA")
-    NOTICE_PERIOD         = os.getenv("NOTICE_PERIOD", "Immediately")
+    EXPECTED_CTC          = os.getenv("EXPECTED_CTC", "8.50 LPA")
+    NOTICE_PERIOD         = os.getenv("NOTICE_PERIOD", "30 days")
     HIGHEST_QUALIFICATION = os.getenv("HIGHEST_QUALIFICATION", "B.Tech in Electronics & Communication")
     CURRENT_LOCATION      = os.getenv("CURRENT_LOCATION", "Noida, UP")
     OFFERS_IN_HAND        = os.getenv("OFFERS_IN_HAND", "1")

@@ -16,6 +16,7 @@ import sys
 import time
 import random
 import re
+import requests
 from playwright.sync_api import Page
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -35,6 +36,86 @@ def extract_emails_from_text(text: str) -> list[str]:
         if d not in IGNORE_DOMAINS and len(e) < 60:
             clean.append(e.lower())
     return list(set(clean))
+
+
+def generate_ai_screening_answer(
+    question: str,
+    candidate: dict,
+    job: dict,
+    ollama_base: str = "",
+    ollama_model: str = "",
+) -> str:
+    """
+    Generate dynamic screening answers using Ollama AI with intelligent fallback.
+    Factual fields (CTC, notice period, location) use exact profile values.
+    Open-ended questions use Ollama AI or fallback templates.
+    """
+    clean_q = question.strip()
+    q_lower = clean_q.lower()
+
+    # 1. Factual question overrides (ensure exact candidate numbers are never distorted)
+    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary"]):
+        return candidate.get("expected_ctc", "8.50 LPA")
+    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary"]):
+        return candidate.get("current_ctc", "5.19 LPA")
+    if any(k in q_lower for k in ["notice", "availability", "how soon", "joining period", "start date"]):
+        return candidate.get("notice_period", "30 days")
+    if any(k in q_lower for k in ["qualification", "degree", "education", "highest study", "college"]):
+        return candidate.get("highest_qualification", "B.Tech in Electronics & Communication")
+    if any(k in q_lower for k in ["current location", "where are you located", "based in", "city", "residence"]):
+        return candidate.get("current_location", "Noida, UP")
+    if any(k in q_lower for k in ["offer in hand", "competing offer", "any offer"]):
+        return str(candidate.get("offers_in_hand", "1"))
+    if any(k in q_lower for k in ["relevant experience", "relevant exp"]):
+        return str(candidate.get("relevant_exp", "2 years"))
+    if any(k in q_lower for k in ["total experience", "total exp", "years of experience"]):
+        return str(candidate.get("exp", "2.5 years"))
+
+    # 2. Try Ollama AI for open-ended screening questions if active
+    if ollama_base and ollama_model:
+        try:
+            prompt = (
+                f"Candidate: {candidate.get('name', 'Abhishek Kumar')}, {candidate.get('role', 'AI/ML Engineer')} "
+                f"with {candidate.get('exp', '2.5 years')} experience.\n"
+                f"Key Skills: {candidate.get('skills', 'Python, Machine Learning, Deep Learning, NLP, Generative AI, PyTorch, LangChain, FastAPI')}.\n"
+                f"Target Job: {job.get('title', 'AI Engineer')} at {job.get('company', 'the company')}.\n\n"
+                f"Answer the following job screening question professionally and directly:\n"
+                f"Question: \"{clean_q}\"\n\n"
+                "Requirements:\n"
+                "- Keep it very concise (15 to 25 words maximum).\n"
+                "- High impact, authentic, directly addressing the question.\n"
+                "- Do NOT include quotes, greetings, or preamble.\n"
+                "- Return ONLY the exact answer string."
+            )
+            resp = requests.post(
+                f"{ollama_base}/api/generate",
+                json={
+                    "model": ollama_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {"num_predict": 60, "temperature": 0.3}
+                },
+                timeout=8,
+            )
+            if resp.status_code == 200:
+                answer = resp.json().get("response", "").strip().strip('"').strip("'")
+                if answer and len(answer) > 2:
+                    return answer
+        except Exception:
+            pass  # Fallback gracefully below
+
+    # 3. Graceful Fallbacks if AI is unreachable or times out
+    if any(k in q_lower for k in ["certif", "course", "training"]):
+        return "Certified in Machine Learning, Deep Learning, and Generative AI pipelines."
+    if any(k in q_lower for k in ["why", "fit", "reason", "interest"]):
+        return f"Passionate about deploying scalable ML/AI models with hands-on expertise in {candidate.get('role', 'AI/ML')}."
+    if any(k in q_lower for k in ["project", "achievement", "describe", "explain"]):
+        return "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI."
+    if any(k in q_lower for k in ["tool", "skill", "tech", "stack"]):
+        return candidate.get("skills", "Python, Machine Learning, Deep Learning, PyTorch, LLMs, FastAPI, MongoDB")
+
+    # Default fallback
+    return "Yes, experienced in Python, Machine Learning, Deep Learning, and scalable deployment."
 
 
 def _js_click_el(page: Page, element) -> None:
@@ -108,14 +189,14 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
                 setVal(inp, val);
                 logs.push(`Filled Current CTC: ${val}`);
             } else if (/expected.*(ctc|salary|package|comp)|desired.*(ctc|salary)/i.test(ctx)) {
-                const val = /in.*lakh|lpa/i.test(ctx) ? '9.0' : (c.expected_ctc || '9.00 LPA');
+                const val = /in.*lakh|lpa/i.test(ctx) ? '8.5' : (c.expected_ctc || '8.50 LPA');
                 setVal(inp, val);
                 logs.push(`Filled Expected CTC: ${val}`);
             } else if (/ctc|salary|compensation/i.test(ctx)) {
-                setVal(inp, c.expected_ctc || '9.00 LPA');
+                setVal(inp, c.expected_ctc || '8.50 LPA');
                 logs.push(`Filled Salary: ${c.expected_ctc}`);
             } else if (/notice|how.*soon|join|start.*date|availability/i.test(ctx)) {
-                const val = /in.*days/i.test(ctx) ? '0' : (c.notice_period || 'Immediately');
+                const val = /in.*days/i.test(ctx) ? '30' : (c.notice_period || '30 days');
                 setVal(inp, val);
                 logs.push(`Filled Notice Period: ${val}`);
             } else if (/relevant.*(exp|year)/i.test(ctx)) {
@@ -207,12 +288,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
     }""", candidate)
 
 
-def auto_apply_to_job(page: Page, job: dict, candidate: dict) -> dict:
+def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str = "", ollama_model: str = "") -> dict:
     """
     Apply to a Naukri job:
     1. Checks if already applied or external ATS.
     2. Clicks Apply.
-    3. Handles screening chatbot / questionnaire if opened.
+    3. Handles screening chatbot / questionnaire with Ollama AI (graceful fallback).
     4. Confirms application.
     """
     result = {
@@ -333,26 +414,48 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict) -> dict:
 
         if chatbot:
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
-            for turn in range(4):
+            for turn in range(5):
+                # Check what question was asked by the chatbot
+                bot_msgs = page.query_selector_all(".botMsg")
+                latest_q = bot_msgs[-1].inner_text().strip() if bot_msgs else ""
+
                 # 1. Answer Radio options if present
                 radios = page.query_selector_all(".ssrc__label, .singleselect-radiobutton label, [class*='radio'] label")
                 if radios:
-                    yes_opt = page.query_selector(".ssrc__label:has-text('Yes'), label:has-text('Yes')")
-                    chosen = yes_opt if yes_opt else radios[0]
-                    _js_click_el(page, chosen)
-                    time.sleep(1)
+                    chosen = None
+                    if any(w in latest_q.lower() for w in ["notice", "days", "joining"]):
+                        chosen = page.query_selector(
+                            ".ssrc__label:has-text('30'), label:has-text('30'), "
+                            ".ssrc__label:has-text('1 Month'), label:has-text('1 Month'), "
+                            ".ssrc__label:has-text('Immediate'), label:has-text('Immediate')"
+                        )
+                    if not chosen:
+                        chosen = page.query_selector(".ssrc__label:has-text('Yes'), label:has-text('Yes')")
+                    if not chosen and radios:
+                        chosen = radios[0]
+                    if chosen:
+                        _js_click_el(page, chosen)
+                        time.sleep(0.8)
 
-                # 2. Answer text inputs inside chatbot
+                # 2. Answer text inputs inside chatbot using Ollama AI with intelligent fallback
                 text_input = page.query_selector(".textArea[contenteditable='true'], .chatbot_Drawer input[type='text']")
-                if text_input:
+                if text_input and text_input.is_visible():
                     try:
+                        ai_answer = generate_ai_screening_answer(
+                            question=latest_q,
+                            candidate=candidate,
+                            job=job,
+                            ollama_base=ollama_base,
+                            ollama_model=ollama_model
+                        )
+                        print(f"[Naukri Apply] 🤖 Screening Answer ({'AI' if ollama_base else 'Profile'}): \"{ai_answer}\"")
                         text_input.click()
-                        page.keyboard.type("Python, Machine Learning, Deep Learning, Generative AI")
+                        page.keyboard.type(ai_answer)
                         time.sleep(0.5)
-                    except Exception:
-                        pass
+                    except Exception as err:
+                        print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
 
-                # Also run general form solver
+                # Also run general form solver for static inputs if any
                 _solve_naukri_screening_form(page, candidate)
 
                 # 3. Click Send / Save button

@@ -281,7 +281,11 @@ def run_pipeline():
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
                         print(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
-                        result = auto_apply_to_job(page2, job, candidate_data)
+                        result = auto_apply_to_job(
+                            page2, job, candidate_data,
+                            ollama_base=Config.OLLAMA_BASE_URL,
+                            ollama_model=Config.OLLAMA_MODEL
+                        )
                         db.save_application(result)
 
                         # Update job description and save any recruiter emails found on the page

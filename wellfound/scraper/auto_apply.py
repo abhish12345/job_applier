@@ -172,14 +172,14 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 setVal(inp, c.current_ctc || '5.19 LPA');
                 logs.push(`Filled current CTC: ${c.current_ctc || '5.19 LPA'}`);
             } else if (/expected.*(ctc|salary|comp|package)|desired.*(ctc|salary)|fixed.*(ctc|salary)/i.test(ctx)) {
-                setVal(inp, c.expected_ctc || '9.00 LPA');
-                logs.push(`Filled expected CTC: ${c.expected_ctc || '9.00 LPA'}`);
+                setVal(inp, c.expected_ctc || '8.50 LPA');
+                logs.push(`Filled expected CTC: ${c.expected_ctc || '8.50 LPA'}`);
             } else if (/ctc|salary|compensation/i.test(ctx)) {
-                setVal(inp, c.expected_ctc || '9.00 LPA');
-                logs.push(`Filled salary: ${c.expected_ctc || '9.00 LPA'}`);
+                setVal(inp, c.expected_ctc || '8.50 LPA');
+                logs.push(`Filled salary: ${c.expected_ctc || '8.50 LPA'}`);
             } else if (/notice|how.*soon|join|start.*date|availability/i.test(ctx)) {
-                setVal(inp, c.notice_period || 'Immediately');
-                logs.push(`Filled notice period: ${c.notice_period || 'Immediately'}`);
+                setVal(inp, c.notice_period || '30 days');
+                logs.push(`Filled notice period: ${c.notice_period || '30 days'}`);
             } else if (/relevant.*(exp|year)/i.test(ctx)) {
                 setVal(inp, c.relevant_exp || '2 years');
                 logs.push(`Filled relevant experience: ${c.relevant_exp || '2 years'}`);
@@ -303,7 +303,7 @@ def auto_apply_to_job(
     your_github: str = "",
     your_portfolio: str = "",
     current_ctc: str = "5.19 LPA",
-    expected_ctc: str = "9.00 LPA",
+    expected_ctc: str = "8.50 LPA",
     notice_period: str = "Immediately",
     highest_qualification: str = "B.Tech in Electronics & Communication",
     current_location: str = "Noida, UP",
@@ -465,7 +465,7 @@ def auto_apply_to_job(
             "current_location":      current_location,
             "offers_in_hand":        offers_in_hand,
             "relevant_exp":          relevant_experience,
-            "salary":                expected_ctc or "9.00 LPA",
+            "salary":                expected_ctc or "8.50 LPA",
             "intro_note":            intro_note,
         }
 

@@ -303,6 +303,10 @@ def run_pipeline():
                         elif result["status"] == "external_ats":
                             print(f"[Apply] 🔗 External ATS → {result['message'][:80]}")
                             external_count += 1
+                        elif result["status"] == "limit_reached":
+                            print(f"\n[Apply] 🛑 {result['message']}")
+                            print("[Apply] Daily application quota reached on Naukri. Stopping batch for today.")
+                            break
                         elif result["status"] == "already_applied":
                             print(f"[Apply] ⏭️  Already applied — skipping")
                         elif result["status"] == "closed":

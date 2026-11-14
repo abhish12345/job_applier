@@ -312,34 +312,68 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict) -> dict:
             result["message"] = "Applied successfully via 1-click apply"
             return result
 
+        # Check if daily application limit is reached
+        limit_msg = page.query_selector(
+            "div:has-text('daily application limit'), "
+            "div:has-text('maximum application limit'), "
+            "div:has-text('quota exhausted'), "
+            "[class*='limit-exceeded']"
+        )
+        if limit_msg:
+            result["status"]  = "limit_reached"
+            result["message"] = "Daily apply limit reached on Naukri (max 50/day)"
+            return result
+
         # Check if Screening Questionnaire or Chatbot opened
         chatbot = page.query_selector(
-            ".chatbot_content, .questContainer, "
+            ".chatbot_Drawer, .chatbot_content, .questContainer, "
             "form[name='chatbotForm'], [class*='apply-dialog'], "
             "[class*='chatbot']"
         )
 
         if chatbot:
-            print("[Naukri Apply] 📝 Screening questionnaire detected — filling answers...")
-            screening_logs = _solve_naukri_screening_form(page, candidate)
-            for log in screening_logs:
-                print(f"[Naukri Apply]   • {log}")
+            print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
+            for turn in range(4):
+                # 1. Answer Radio options if present
+                radios = page.query_selector_all(".ssrc__label, .singleselect-radiobutton label, [class*='radio'] label")
+                if radios:
+                    yes_opt = page.query_selector(".ssrc__label:has-text('Yes'), label:has-text('Yes')")
+                    chosen = yes_opt if yes_opt else radios[0]
+                    _js_click_el(page, chosen)
+                    time.sleep(1)
 
-            time.sleep(1.5)
+                # 2. Answer text inputs inside chatbot
+                text_input = page.query_selector(".textArea[contenteditable='true'], .chatbot_Drawer input[type='text']")
+                if text_input:
+                    try:
+                        text_input.click()
+                        page.keyboard.type("Python, Machine Learning, Deep Learning, Generative AI")
+                        time.sleep(0.5)
+                    except Exception:
+                        pass
 
-            # Click Submit / Next / Apply inside chatbot
-            submit_btn = page.query_selector(
-                ".chatbot_content button:has-text('Submit'), "
-                ".chatbot_content button:has-text('Save and Apply'), "
-                ".chatbot_content button:has-text('Next'), "
-                ".chatbot_content .send-icon, "
-                "form[name='chatbotForm'] button[type='submit'], "
-                "[class*='apply-dialog'] button:has-text('Apply')"
-            )
+                # Also run general form solver
+                _solve_naukri_screening_form(page, candidate)
 
-            if submit_btn:
-                _js_click_el(page, submit_btn)
-                time.sleep(random.uniform(2.5, 3.5))
+                # 3. Click Send / Save button
+                send_btn = page.query_selector(
+                    ".sendMsg, [class*='sendMsg'], "
+                    ".chatbot_content button:has-text('Submit'), "
+                    ".chatbot_content button:has-text('Save and Apply'), "
+                    ".chatbot_content button:has-text('Next'), "
+                    "form[name='chatbotForm'] button[type='submit']"
+                )
+                if send_btn:
+                    _js_click_el(page, send_btn)
+                    time.sleep(random.uniform(2.0, 3.0))
+
+                # Check if succeeded
+                confirmed = page.query_selector(
+                    ".apply-message, div:has-text('Successfully applied'), "
+                    "div:has-text('Application sent'), button:has-text('Already Applied')"
+                )
+                if confirmed:
+                    break
 
         # Final verification
         post_applied = page.query_selector(
@@ -349,12 +383,20 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict) -> dict:
             "div:has-text('Application sent')"
         )
 
+        apply_btn_still_there = page.query_selector(
+            "button:has-text('Apply'):not([disabled]), "
+            ".apply-button:not([disabled])"
+        )
+
         if post_applied or success_msg:
             result["status"]  = "applied"
             result["message"] = "Successfully applied via Naukri"
-        else:
+        elif not apply_btn_still_there:
             result["status"]  = "applied"
             result["message"] = "Application submitted"
+        else:
+            result["status"]  = "failed"
+            result["message"] = "Application incomplete — screening questions required manual response"
 
     except Exception as e:
         result["status"]  = "failed"

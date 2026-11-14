@@ -5,22 +5,22 @@
 *.env
 
 # ─── LinkedIn Session & Sensitive Auth ──────────────────────
-session/
-!session/.gitkeep
-session/cookies.json
+/session/*.json
 *.session
+!/session/.gitkeep
+!/session/*.py
 
 # ─── Wellfound Session & Cookies ─────────────────────────────
-wellfound/session/
+wellfound/session/*.json
 !wellfound/session/.gitkeep
-wellfound/session/wf_cookies.json
+!wellfound/session/*.py
 *cookies.json
 *.cookies
 
 # ─── Naukri Session & Cookies ────────────────────────────────
-naukri/session/
-!naukri/session/.gitkeep
+naukri/session/*.json
 naukri/session/naukri_cookies.json
+!naukri/session/.gitkeep
 
 # ─── Scraper Debug Dumps & Output ────────────────────────────
 wellfound/tools/debug_output/

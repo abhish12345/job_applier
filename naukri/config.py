@@ -43,21 +43,24 @@ class NaukriConfig:
     # ── Job Search Keywords & Locations ──────────────────────────
     KEYWORDS: list[str] = _list(
         "NAUKRI_KEYWORDS",
-        "machine-learning-engineer,ai-engineer,data-scientist,"
-        "generative-ai-engineer,python-developer,deep-learning-engineer,"
-        "mlops-engineer,nlp-engineer,llm-engineer"
+        "machine learning engineer,artificial intelligence engineer,ai engineer,"
+        "deep learning,ml engineer,deep learning engineer,python engineer"
     )
     LOCATIONS: list[str] = _list(
         "NAUKRI_LOCATIONS",
-        "noida,delhi-ncr,bengaluru,remote"
+        ""  # Empty means Global / All World (no city or country restriction)
     )
 
     # ── Filters ──────────────────────────────────────────────────
-    MAX_TARGET_EXPERIENCE: float = float(os.getenv("MAX_TARGET_EXPERIENCE", "3.0"))
+    MAX_TARGET_EXPERIENCE: float = float(os.getenv("NAUKRI_MAX_TARGET_EXPERIENCE", os.getenv("MAX_TARGET_EXPERIENCE", "3.0")))
+    # Freshness in days: e.g. 15 (last 15 days). 0 or empty = all-time / no freshness filter
+    FRESHNESS_DAYS: int = _int("NAUKRI_FRESHNESS_DAYS", 15)
+
     TARGET_ROLE_KEYWORDS: list[str] = _list(
         "TARGET_ROLE_KEYWORDS",
         "machine learning,ai,python,ml,data science,deep learning,"
-        "nlp,mlops,generative ai,genai,llm,ai engineer,ml engineer"
+        "nlp,mlops,generative ai,genai,llm,ai engineer,ml engineer,"
+        "artificial intelligence,deep learning engineer,python engineer"
     )
 
     # ── Pipeline Modes ───────────────────────────────────────────
@@ -65,9 +68,11 @@ class NaukriConfig:
     # false = Backlog mode: skip scraping → apply to saved jobs in MongoDB → AI email
     SCRAPE_MODE: bool = _bool("NAUKRI_SCRAPE_MODE", True)
     AUTO_APPLY : bool = _bool("NAUKRI_AUTO_APPLY", True)
-    HEADLESS   : bool = _bool("NAUKRI_HEADLESS", True)
+    # Headless MUST be false by default because Naukri Akamai WAF blocks headless with 403 Access Denied
+    HEADLESS   : bool = _bool("NAUKRI_HEADLESS", False)
 
     # ── Limits & Cooldowns ───────────────────────────────────────
+    PAGES_PER_SEARCH     : int = _int("NAUKRI_PAGES_PER_SEARCH", 2)
     MAX_POSTS_PER_KEYWORD: int = _int("NAUKRI_MAX_POSTS_PER_KEYWORD", 30)
     MAX_APPLIES_PER_DAY  : int = _int("NAUKRI_MAX_APPLIES_PER_DAY", 40)
     APPLY_COOLDOWN_DAYS  : int = _int("NAUKRI_APPLY_COOLDOWN_DAYS", 30)
@@ -116,12 +121,18 @@ class NaukriConfig:
     @classmethod
     def display(cls):
         mode = "🟢 FULL PIPELINE (Scrape + Apply + Email)" if cls.SCRAPE_MODE else "🟡 BACKLOG MODE (Skip Scrape ➜ Apply to DB Jobs + Email)"
+        loc_display = "Global / Worldwide (All Locations)" if (not cls.LOCATIONS or cls.LOCATIONS == [""] or "all" in cls.LOCATIONS) else ", ".join(cls.LOCATIONS)
+        fresh_display = f"Last {cls.FRESHNESS_DAYS} days" if cls.FRESHNESS_DAYS > 0 else "All Time (No freshness filter)"
+
         print("=" * 55)
         print("📋 NAUKRI CONFIGURATION")
         print("=" * 55)
         print(f"  Pipeline Mode    : {mode}")
-        print(f"  Keywords         : {cls.KEYWORDS[:3]}...")
-        print(f"  Locations        : {cls.LOCATIONS}")
+        print(f"  Keywords         : {', '.join(cls.KEYWORDS)}")
+        print(f"  Locations        : {loc_display}")
+        print(f"  Freshness Filter : {fresh_display}")
+        print(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
+        print(f"  Browser Mode     : {'Visible Chrome (Safe from Akamai WAF)' if not cls.HEADLESS else 'Headless'}")
         print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
         print(f"  Ollama Model     : {cls.OLLAMA_MODEL}")
         print(f"  Your Role        : {cls.YOUR_ROLE}")

@@ -8,6 +8,7 @@ import sys
 import re
 import time
 import random
+import urllib.parse
 from playwright.sync_api import Page
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -29,17 +30,37 @@ def _extract_exp_range(exp_text: str) -> tuple[float, float]:
     return 0.0, 99.0
 
 
-def _build_search_url(keyword: str, location: str, page_num: int = 1) -> str:
-    """Build canonical Naukri search URL with experience filter (0-3 years)."""
-    kw_slug = keyword.strip().lower().replace(" ", "-")
-    loc_slug = location.strip().lower().replace(" ", "-") if location else ""
+def _build_search_url(
+    keyword: str,
+    location: str = "",
+    page_num: int = 1,
+    max_exp: float = 3.0,
+    freshness_days: int = 15,
+) -> str:
+    """Build canonical Naukri search URL with experience, freshness, and location filters."""
+    kw_slug = re.sub(r"[^a-zA-Z0-9]+", "-", keyword.strip().lower()).strip("-")
+    loc_slug = re.sub(r"[^a-zA-Z0-9]+", "-", location.strip().lower()).strip("-") if location else ""
 
-    if loc_slug and loc_slug not in ("india", "all"):
+    # If location is provided and not global/all
+    if loc_slug and loc_slug not in ("all", "global", "worldwide"):
         base = f"https://www.naukri.com/{kw_slug}-jobs-in-{loc_slug}"
     else:
         base = f"https://www.naukri.com/{kw_slug}-jobs"
 
-    params = ["experience=0", "experience=3"]
+    params = [f"k={urllib.parse.quote(keyword.strip())}"]
+
+    if loc_slug and loc_slug not in ("all", "global", "worldwide"):
+        params.append(f"l={urllib.parse.quote(loc_slug)}")
+
+    # Experience filter
+    if max_exp is not None and max_exp > 0:
+        params.append(f"experience={int(max_exp)}")
+
+    # Freshness filter (only if > 0)
+    if freshness_days and int(freshness_days) > 0:
+        params.append(f"jobAge={int(freshness_days)}")
+
+    # Pagination
     if page_num > 1:
         params.append(f"pageNo={page_num}")
 
@@ -51,6 +72,7 @@ def scrape_naukri_jobs(
     keywords: list[str],
     locations: list[str],
     max_target_exp: float = 3.0,
+    freshness_days: int = 15,
     max_per_keyword: int = 30,
     pages_per_search: int = 2,
 ) -> list[dict]:
@@ -61,28 +83,37 @@ def scrape_naukri_jobs(
     all_jobs = []
     seen_ids = set()
 
-    # If no locations specified, do a nationwide search
-    active_locations = locations if locations else [""]
+    # If locations is empty or contains empty/all, perform global search
+    active_locations = [loc for loc in locations if loc.strip()] if locations else []
+    if not active_locations or any(loc.lower() in ("all", "global", "worldwide") for loc in active_locations):
+        active_locations = [""]
 
     for kw in keywords:
         for loc in active_locations:
-            loc_label = loc if loc else "All India"
-            print(f"\n[Naukri Scraper] 🔍 Searching: '{kw}' in [{loc_label}]")
+            loc_label = loc if loc else "Global / Worldwide"
+            fresh_label = f"freshness: {freshness_days}d" if freshness_days > 0 else "all time"
+            print(f"\n[Naukri Scraper] 🔍 Searching: '{kw}' in [{loc_label}] ({fresh_label}, exp <= {max_target_exp}y)")
 
             for page_no in range(1, pages_per_search + 1):
-                url = _build_search_url(kw, loc, page_no)
+                url = _build_search_url(
+                    keyword=kw,
+                    location=loc,
+                    page_num=page_no,
+                    max_exp=max_target_exp,
+                    freshness_days=freshness_days,
+                )
                 try:
-                    page.goto(url, wait_until="load", timeout=40000)
-                    time.sleep(random.uniform(2.5, 3.5))
+                    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    time.sleep(random.uniform(2.0, 3.0))
 
                     # Scroll smoothly down to trigger lazy loading of job cards
                     for _ in range(4):
                         page.evaluate("window.scrollBy(0, 800)")
-                        time.sleep(0.8)
+                        time.sleep(0.6)
 
                     # Extract all job cards
                     card_elements = page.query_selector_all(
-                        ".srp-jobtuple-wrapper, article.jobTuple, div[data-job-id]"
+                        ".srp-jobtuple-wrapper, [data-job-id], .cust-job-tuple, article.jobTuple"
                     )
 
                     if not card_elements:

@@ -221,8 +221,9 @@ def run_pipeline():
                 keywords=Config.KEYWORDS,
                 locations=Config.LOCATIONS,
                 max_target_exp=Config.MAX_TARGET_EXPERIENCE,
+                freshness_days=Config.FRESHNESS_DAYS,
                 max_per_keyword=Config.MAX_POSTS_PER_KEYWORD,
-                pages_per_search=2,
+                pages_per_search=Config.PAGES_PER_SEARCH,
             )
             # Save to MongoDB
             new_saved = sum(1 for j in scraped_jobs if db.save_job(j))

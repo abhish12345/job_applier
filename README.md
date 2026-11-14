@@ -4,13 +4,14 @@ An intelligent, multi-platform job application and recruitment outreach automati
 
 It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, and **Naukri.com**:
 1. **Scraping**: Collects posts and job listings with anti-bot evasion across all three platforms.
-2. **Filtering**: Matches candidate keywords and enforces strict experience limits ($\le 3.0$ years).
-3. **Native Auto-Apply**: Completes application modals and screening questionnaires on Wellfound and Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers.
-4. **Email Extraction**: Discovers recruiter email addresses hidden inside job descriptions.
-5. **DNS & MX Verification**: Validates recipient mail servers in real time to prevent bounces.
-6. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized emails via Ollama (`gemma3:27b`, `gpt-oss:20b`).
-7. **SMTP Dispatch**: Sends personalized emails with attached PDF resumes and human-like delays.
-8. **Deduplication & Cooldown**: MongoDB tracks all past applications and emails to prevent duplicate outreach.
+2. **Filtering**: Matches candidate keywords and enforces strict experience limits ($\le 3.0$ years) and posting freshness (e.g. last 15 days).
+3. **Native Auto-Apply**: Completes application modals on Wellfound and handles conversational chatbot questionnaires on Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers.
+4. **AI Screening Question Solver with Fallback**: Answers open-ended screening questions dynamically using Ollama AI, with built-in domain template fallbacks when AI is offline.
+5. **Email Extraction**: Discovers recruiter email addresses hidden inside job descriptions and postings.
+6. **DNS & MX Verification**: Validates recipient mail servers in real time to prevent bounces.
+7. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized outreach emails via Ollama (`gemma3:27b`, `gpt-oss:20b`).
+8. **SMTP Dispatch**: Sends personalized emails with attached PDF resumes and human-like delays.
+9. **Deduplication & Cooldown**: MongoDB tracks all past applications, external ATS links, and sent emails to prevent duplicate outreach.
 
 ---
 
@@ -19,17 +20,17 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 ```
                                       ┌────────────────────────┐
                                       │   Target Search Query  │
-                                      │   or Role Slugs (WF)   │
+                                      │ / Role Slugs / Keywords│
                                       └───────────┬────────────┘
                                                   │
-                 ┌────────────────────────────────┴───────────────────────────────┐
-                 │                                                                │
-                 ▼                                                                ▼
-      [ LinkedIn Pipeline ]                                            [ Wellfound Pipeline ]
-     Scrapes recruiter posts                                          Extracts Apollo GraphQL Cache
-     via Playwright session                                           from Next.js (__NEXT_DATA__)
-                 │                                                                │
-                 └────────────────────────────────┬───────────────────────────────┘
+                 ┌────────────────────────────────┼───────────────────────────────┐
+                 │                                │                               │
+                 ▼                                ▼                               ▼
+      [ LinkedIn Pipeline ]            [ Wellfound Pipeline ]             [ Naukri Pipeline ]
+     Scrapes recruiter posts          Extracts Apollo GraphQL            Scrapes search results
+     via Playwright session           from Next.js (__NEXT_DATA__)       with freshness & exp filters
+                 │                                │                               │
+                 └────────────────────────────────┼───────────────────────────────┘
                                                   │
                                                   ▼
                                       ┌────────────────────────┐
@@ -40,25 +41,25 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
                          ┌────────────────────────┴───────────────────────┐
                          │                                                │
                          ▼                                                ▼
-              [ Recruiter Emails Found ]                        [ Native Wellfound Apply ]
+              [ Recruiter Emails Found ]                        [ Native Auto-Apply Flow ]
                          │                                                │
                          ▼                                                ▼
-              ┌──────────────────────┐                        ┌──────────────────────┐
-              │  DNS MX Verification │                        │ Playwright AI Modal  │
-              └──────────┬───────────┘                        │ Submission (JS Click)│
-                         │                                    └──────────┬───────────┘
-                         ▼                                               │
-              ┌──────────────────────┐                                   │
-              │  Ollama (LLM) Email  │                                   │
-              │  Generation & Spam=0 │                                   │
-              └──────────┬───────────┘                                   │
-                         │                                               │
-                         ▼                                               │
-              ┌──────────────────────┐                                   │
-              │  SMTP Send + Resume  │                                   │
-              └──────────┬───────────┘                                   │
-                         │                                               │
-                         └────────────────────────┬──────────────────────┘
+              ┌──────────────────────┐                        ┌────────────────────────┐
+              │  DNS MX Verification │                        │  Wellfound Modal /     │
+              └──────────┬───────────┘                        │  Naukri Chatbot Form   │
+                         │                                    └───────────┬────────────┘
+                         ▼                                                │
+              ┌──────────────────────┐                                    ▼
+              │  Ollama (LLM) Email  │                        ┌────────────────────────┐
+              │  Generation & Spam=0 │                        │ Factual Answers (.env) │
+              └──────────┬───────────┘                        │ + AI Screening Answers │
+                         │                                    │ (Fallback if offline)  │
+                         ▼                                    └───────────┬────────────┘
+              ┌──────────────────────┐                                    │
+              │  SMTP Send + Resume  │                                    │
+              └──────────┬───────────┘                                    │
+                         │                                                │
+                         └────────────────────────┬───────────────────────┘
                                                   │
                                                   ▼
                                       ┌────────────────────────┐
@@ -71,15 +72,18 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 
 ## ✨ Key Highlights
 
-- **Dual Platform Engine**:
+- **Triple Platform Engine**:
   - **LinkedIn Automator**: Scrapes posts under relevant hashtags/queries, extracts recruiter emails, filters non-technical contacts, and handles cold email outreach.
   - **Wellfound Automator**: Accesses live startup listings via Next.js Apollo cache state, clicks native "Apply" buttons, crafts contextual AI intro notes, and submits applications automatically.
+  - **Naukri Automator**: Searches global/city job listings, handles 1-click apply, answers interactive screening chatbots (CTC, Notice Period, Qualification), and logs external ATS career site links.
+- **AI Form Filling with Fallback Templates**:
+  - **Factual Questions**: Exact candidate profile values (`CURRENT_CTC=5.19 LPA`, `EXPECTED_CTC=8.50 LPA`, `NOTICE_PERIOD=30 days`, `HIGHEST_QUALIFICATION`, `OFFERS_IN_HAND=1`) are submitted deterministically to guarantee accuracy.
+  - **Open-Ended Questions**: Custom questions (*"List certifications"*, *"Why this company?"*, *"Describe your ML projects"*) are answered dynamically via local Ollama (`gemma3:27b`).
+  - **Offline Fallback**: If Ollama is offline or times out, it automatically falls back to domain-specific answer templates without breaking the flow.
 - **Local AI (Zero API Cost & Privacy)**: Runs entirely locally or over a private network with Ollama models (`gemma3:27b`, `gpt-oss:20b`, `llama3`).
-- **Anti-Spam Verification**:
-  - Enforces professional tone guidelines and strips trigger buzzwords.
-  - Automatically structures emails as RFC-compliant `multipart/mixed` and `multipart/alternative` with both plain text and clean HTML.
+- **Anti-Spam Verification**: Enforces professional tone guidelines and strips trigger buzzwords, formatting emails as RFC-compliant `multipart/mixed` and `multipart/alternative`.
 - **Deliverability Protection**: Checks MX records before sending to protect sender domain reputation and prevent bounces.
-- **Flexible Pipeline Modes**: Toggle between full web scraping or processing stored backlogs with a single flag in `.env`.
+- **Flexible Pipeline Modes**: Toggle between full live scraping or processing stored MongoDB backlogs with a single flag in `.env`.
 
 ---
 
@@ -92,27 +96,40 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 ├── .env.example                # Sample environment configuration template
 ├── .gitignore                  # Production-grade git ignore (protects cookies, PDFs, .env)
 │
+├── naukri/                     # Naukri.com automation subsystem
+│   ├── main.py                 # Naukri automation orchestrator
+│   ├── config.py               # Naukri-specific settings, limits, & candidate profile
+│   ├── database/
+│   │   └── mongo_handler.py    # Dedicated MongoDB collections (naukri_*)
+│   ├── scraper/
+│   │   ├── job_scraper.py      # Search page scraper (titles, exp, salary, freshness)
+│   │   └── auto_apply.py       # 1-click apply + multi-turn chatbot solver (AI + fallback)
+│   ├── session/
+│   │   ├── session_manager.py  # Session restoration & stealth Chrome launcher
+│   │   └── naukri_cookies.json # Saved session cookies (gitignored)
+│   └── tools/
+│       └── save_session.py     # One-time interactive manual login tool
+│
 ├── wellfound/                  # Wellfound (AngelList) subsystem
 │   ├── main.py                 # Wellfound automation entry point
 │   ├── config.py               # Wellfound-specific settings & limits
 │   ├── database/
 │   │   └── mongo_handler.py    # Wellfound collections handler (wf_*)
 │   ├── scraper/
-│   │   ├── job_scraper.py      # Apollo GraphQL cache extraction
-│   │   └── auto_apply.py       # JS-based React modal apply automation
+│   │   ├── job_scraper.py      # Apollo GraphQL cache extraction (__NEXT_DATA__)
+│   │   └── auto_apply.py       # Modal auto-apply + AI intro note & screening solver
 │   ├── session/
 │   │   ├── session_manager.py  # Session restoration & stealth context
 │   │   └── wf_cookies.json     # Saved session cookies (gitignored)
 │   └── tools/
-│       ├── save_session.py     # One-time interactive manual login tool
-│       └── debug_scraper.py    # Diagnostic script for inspection
+│       └── save_session.py     # One-time interactive manual login tool
 │
 ├── scraper/                    # LinkedIn scraping subsystem
 │   ├── linkedin_scraper.py     # Feed parser & continuous scroll engine
 │   ├── email_extractor.py      # Regex & heuristic email parser
 │   └── session_manager.py      # LinkedIn cookies & browser context
 │
-├── ai/                         # LLM integration
+├── ai/                         # Shared LLM integration
 │   ├── ollama_handler.py       # Ollama API client & spam scoring engine
 │   └── relevance_filter.py     # Regex & keyword candidate matching
 │
@@ -139,7 +156,8 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
    # or
    ollama pull gpt-oss:20b
    ```
-4. **Gmail Account & App Password**:
+4. **Google Chrome**: Installed on the system (used for safe non-headless Playwright sessions to bypass Akamai WAF).
+5. **Gmail Account & App Password**:
    - Generate a 16-character App Password at [Google App Passwords](https://myaccount.google.com/apppasswords).
 
 ---
@@ -180,12 +198,21 @@ cp .env.example .env       # On Linux/macOS
 Key settings in `.env`:
 
 ```env
-# ─── YOUR PROFILE ─────────────────────────────────────────
-YOUR_NAME=Your Full Name
+# ─── YOUR PROFILE & SCREENING DETAILS ─────────────────────
+YOUR_NAME=Abhishek Kumar
 YOUR_ROLE=AI/ML Engineer
 YOUR_SKILLS=Python, Machine Learning, Deep Learning, NLP, Generative AI, LLMs, RAG, PyTorch
 YOUR_EXPERIENCE=2.5+ years
 MAX_TARGET_EXPERIENCE=3
+
+# ─── COMPENSATION & AVAILABILITY (Screening Questions) ────
+CURRENT_CTC=5.19 LPA
+EXPECTED_CTC=8.50 LPA
+NOTICE_PERIOD=30 days
+HIGHEST_QUALIFICATION=B.Tech in Electronics & Communication
+CURRENT_LOCATION=Noida, UP
+OFFERS_IN_HAND=1
+RELEVANT_EXPERIENCE=2 years
 
 YOUR_MOBILE=+91-XXXXXXXXXX
 YOUR_LINKEDIN=https://www.linkedin.com/in/your-profile/
@@ -202,19 +229,27 @@ SMTP_PORT=587
 SMTP_EMAIL=your_email@gmail.com
 SMTP_PASSWORD=your_16_digit_app_password
 
-# ─── WELLFOUND SETTINGS ───────────────────────────────────
-WELLFOUND_EMAIL=your_email@gmail.com
-WELLFOUND_PASSWORD=your_password
-WF_SCRAPE_MODE=false            # true = scrape fresh jobs, false = apply from DB backlog
+# ─── WELLFOUND CONFIGURATION ──────────────────────────────
+WF_SCRAPE_MODE=false            # true = live scrape, false = DB backlog apply
 WF_AUTO_APPLY=true              # Automatically submit Wellfound modal applications
 WF_MAX_APPLIES_PER_DAY=40
+
+# ─── NAUKRI CONFIGURATION ─────────────────────────────────
+NAUKRI_KEYWORDS=machine learning engineer,artificial intelligence engineer,ai engineer,deep learning,ml engineer,deep learning engineer,python engineer
+NAUKRI_LOCATIONS=               # Empty or "all" for Global/Worldwide search
+NAUKRI_FRESHNESS_DAYS=15        # Filter jobs posted in last 15 days (0 = all time)
+NAUKRI_MAX_TARGET_EXPERIENCE=3  # Maximum experience threshold in years
+NAUKRI_SCRAPE_MODE=true         # true = scrape + apply, false = DB backlog apply
+NAUKRI_AUTO_APPLY=true          # Native 1-click apply + screening chatbot solver
+NAUKRI_HEADLESS=false           # Visible browser (Safe from Akamai WAF 403 block)
+NAUKRI_MAX_APPLIES_PER_DAY=40   # Daily application cap
 ```
 
 ### 3. Add Your Resume
 
 Place your resume PDF in the `assets/` directory:
 ```
-assets/resume.pdf
+assets/Abhishek_Kumar.pdf
 ```
 Ensure `RESUME_PATH` in `.env` points to this file.
 
@@ -222,28 +257,28 @@ Ensure `RESUME_PATH` in `.env` points to this file.
 
 ## 🔑 One-Time Authentication Setup
 
-Both platforms store session cookies locally so that future runs operate headlessly without prompting for login.
+Platforms store session cookies locally so that future automated runs operate without re-prompting for credentials.
 
 ### LinkedIn Session Setup
-1. Run the LinkedIn pipeline once:
-   ```bash
-   python main.py
-   ```
-2. If no saved cookies are found, Playwright will open a browser window for you to log in. Once logged in, cookies will be saved to `session/cookies.json`.
+Run the LinkedIn pipeline once:
+```bash
+python main.py
+```
+If no saved cookies are found, Playwright opens a browser window for you to log in. Cookies are saved to `session/cookies.json`.
 
 ### Wellfound Session Setup
-Run the dedicated session saver tool:
+Run the session saver tool:
 ```bash
 python wellfound\tools\save_session.py
 ```
-A browser window will launch. Log in to Wellfound, navigate to the job feed, and press `ENTER` in your terminal. Cookies will be saved to `wellfound/session/wf_cookies.json`.
+A browser window opens. Log in to Wellfound, navigate to the job feed, and press `ENTER` in your terminal. Cookies are saved to `wellfound/session/wf_cookies.json`.
 
 ### Naukri Session Setup
 Run the dedicated session saver tool:
 ```bash
 python naukri\tools\save_session.py
 ```
-A visible browser window will open at the Naukri login page. Enter your credentials or mobile OTP. Once logged in, your session cookies will be saved to `naukri/session/naukri_cookies.json` automatically.
+A visible browser window opens at the Naukri login page. Enter your credentials or mobile OTP. Once your dashboard loads, cookies are automatically saved to `naukri/session/naukri_cookies.json`.
 
 ---
 
@@ -254,7 +289,6 @@ A visible browser window will open at the Naukri login page. Enter your credenti
 ```bash
 python main.py
 ```
-
 - **Full Pipeline (`SCRAPE_MODE=true`)**: Scrapes LinkedIn for posts matching your keywords, extracts emails, filters relevance, verifies MX records, generates personalized AI emails, and sends them via SMTP.
 - **Backlog Mode (`SCRAPE_MODE=false`)**: Skips browser scraping and directly generates/sends emails for un-contacted leads saved in MongoDB.
 
@@ -263,17 +297,15 @@ python main.py
 ```bash
 python wellfound\main.py
 ```
-
-- **Scrape & Auto-Apply (`WF_SCRAPE_MODE=true`)**: Scrapes target role listings (`ai-engineer`, `machine-learning-engineer`, etc.) via Wellfound's Apollo cache, saves them to MongoDB, applies to eligible listings, and emails recruiters.
-- **Backlog Apply (`WF_SCRAPE_MODE=false`)**: Skips the web scrape, loads the remaining unapplied jobs from MongoDB, and applies to the next daily batch (e.g., 40 applications/day) with custom AI intro pitches.
+- **Scrape & Auto-Apply (`WF_SCRAPE_MODE=true`)**: Scrapes target role listings via Wellfound's Apollo cache, saves them to MongoDB, applies natively, and emails recruiters.
+- **Backlog Apply (`WF_SCRAPE_MODE=false`)**: Skips the web scrape, loads remaining unapplied jobs from MongoDB, and applies to the next daily batch (e.g., 40 applications/day) with custom AI intro pitches.
 
 ### Running the Naukri Pipeline
 
 ```bash
 python naukri\main.py
 ```
-
-- **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching Indian and remote jobs across target keywords (`machine-learning-engineer`, `ai-engineer`, etc.), answers recruiter screening questionnaires (CTC, Notice Period, Qualification), applies natively with your uploaded resume, and extracts recruiter emails.
+- **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching jobs worldwide across target keywords with the 15-day freshness filter and $\le 3.0$ years experience, auto-solves screening questionnaires/chatbots, applies natively with your uploaded resume, and extracts recruiter emails.
 - **Backlog Apply (`NAUKRI_SCRAPE_MODE=false`)**: Applies directly to saved jobs stored in MongoDB.
 
 ---
@@ -282,27 +314,48 @@ python naukri\main.py
 
 | Variable | Description | Default |
 |---|---|---|
+| **LinkedIn** | | |
 | `SCRAPE_MODE` | LinkedIn mode toggle (`true` = full scrape, `false` = DB backlog) | `true` |
+| `LINKEDIN_SEARCH_QUERIES` | Comma-separated search phrases/hashtags | AI/ML queries |
+| `MAX_POSTS_PER_SEARCH` | Max posts to inspect per query | `100` |
+| **Wellfound** | | |
 | `WF_SCRAPE_MODE` | Wellfound mode toggle (`true` = scrape, `false` = DB backlog apply) | `false` |
-| `WF_AUTO_APPLY` | Enable native 1-click Wellfound application submission | `true` |
-| `MAX_TARGET_EXPERIENCE` | Max allowed years of experience required by job | `3` |
-| `TARGET_ROLE_KEYWORDS` | Comma-separated list of keywords to match jobs against | AI/ML keywords |
-| `EMAIL_COOLDOWN_DAYS` | Cooldown period before allowing re-emailing the same address | `15` |
-| `WF_APPLY_COOLDOWN_DAYS` | Cooldown period before re-applying to the same company | `30` |
-| `MAX_EMAILS_PER_DAY` | Safety cap for outbound cold emails per run | `30` |
+| `WF_AUTO_APPLY` | Enable native Wellfound application submission | `true` |
 | `WF_MAX_APPLIES_PER_DAY` | Safety cap for native Wellfound applications per run | `40` |
-| `DELAY_BETWEEN_EMAILS` | Humanized pause between emails in seconds | `60` |
-| `WF_DELAY_BETWEEN_ACTIONS` | Humanized pause between Wellfound applies in seconds | `4` |
-| `HEADLESS` | Run Playwright browser in background (`true`) or visible (`false`) | `true` |
+| `WF_APPLY_NOTE_MAX_WORDS` | Max word count for AI intro note | `80` |
+| **Naukri.com** | | |
+| `NAUKRI_SCRAPE_MODE` | Naukri mode toggle (`true` = scrape + apply, `false` = DB backlog apply) | `true` |
+| `NAUKRI_AUTO_APPLY` | Enable native 1-click apply and screening chatbot solver | `true` |
+| `NAUKRI_KEYWORDS` | Target search keywords | AI/ML/Python keywords |
+| `NAUKRI_LOCATIONS` | Locations to search (blank or `all` = Global / Worldwide) | `""` (Global) |
+| `NAUKRI_FRESHNESS_DAYS` | Filter for jobs posted in last N days (`0` = all time) | `15` |
+| `NAUKRI_MAX_TARGET_EXPERIENCE`| Maximum allowed experience threshold in years | `3` |
+| `NAUKRI_HEADLESS` | Browser mode (`false` = visible Chrome to bypass Akamai WAF) | `false` |
+| `NAUKRI_MAX_APPLIES_PER_DAY` | Daily application limit | `40` |
+| **Screening & Compensation** | | |
+| `CURRENT_CTC` | Current compensation package | `5.19 LPA` |
+| `EXPECTED_CTC` | Desired compensation package | `8.50 LPA` |
+| `NOTICE_PERIOD` | Joining availability | `30 days` |
+| `HIGHEST_QUALIFICATION` | Educational qualification | `B.Tech in Electronics & Communication` |
+| `CURRENT_LOCATION` | Present candidate city | `Noida, UP` |
+| `OFFERS_IN_HAND` | Competing offers count | `1` |
+| `RELEVANT_EXPERIENCE` | Relevant domain experience | `2 years` |
+| **General Safety & Cooldown** | | |
+| `EMAIL_COOLDOWN_DAYS` | Cooldown period before re-emailing the same address | `15` |
+| `APPLY_COOLDOWN_DAYS` | Cooldown period before re-applying to the same job/company | `30` |
+| `MAX_EMAILS_PER_DAY` | Safety cap for outbound cold emails per run | `30` |
+| `DELAY_BETWEEN_EMAILS` | Humanized pause between emails in seconds | `20` |
 
 ---
 
 ## 🛡️ Anti-Detection & Reliability Features
 
-1. **React Modal Overlay Bypass**: Wellfound's React modal overlays intercept standard pointer clicks. The automator dispatches native JavaScript events (`MouseEvent`, `dispatchEvent`) directly to bypass overlays.
-2. **React Controlled Input State**: AI-generated intro pitches are injected via native prototype setters (`HTMLTextAreaElement.prototype.value`) alongside `input` and `change` events so React state synchronizes accurately.
-3. **Apollo Cache Extraction**: Scrapes Wellfound's embedded `__NEXT_DATA__` JSON directly, bypassing DOM parsing instability and dynamic CSS obfuscation.
-4. **Stealth Browser Context**: Automatically removes `navigator.webdriver`, configures realistic plugins, viewports, and locale headers.
+1. **Akamai WAF Mitigation (Naukri)**: Naukri's Akamai EdgeSuite Bot Manager blocks headless Chromium with HTTP 403 `Access Denied`. The automator launches Google Chrome (`channel="chrome"`) in non-headless mode with realistic viewport, locale, and anti-webdriver scripts, ensuring high reliability.
+2. **Multi-Turn Chatbot Solver**: Intelligently handles Naukri's conversational application drawer (`.chatbot_Drawer`), selecting radio options (`.ssrc__label`), filling text message areas (`.textArea`), and clicking `.sendMsg`.
+3. **React Modal Overlay Bypass (Wellfound)**: Wellfound's React modal overlays intercept standard pointer clicks. The automator dispatches native JavaScript events (`MouseEvent`, `dispatchEvent`) directly to bypass overlays.
+4. **React Controlled Input State**: Text inputs and pitches are injected via native prototype setters (`HTMLTextAreaElement.prototype.value`) alongside `input` and `change` events so React state synchronizes accurately.
+5. **Apollo Cache Extraction**: Scrapes Wellfound's embedded `__NEXT_DATA__` JSON directly, bypassing DOM parsing instability and dynamic CSS obfuscation.
+6. **Stealth Browser Context**: Automatically removes `navigator.webdriver`, configures realistic plugins, viewports, and locale headers.
 
 ---
 

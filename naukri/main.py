@@ -1,0 +1,403 @@
+"""
+naukri/main.py
+─────────────────────────────────────────────────────────────────
+Naukri AI Job Application Automator
+Scrape → Filter → Auto-Apply (Native) + Email Outreach → Send
+─────────────────────────────────────────────────────────────────
+
+Pipeline Modes (set NAUKRI_SCRAPE_MODE in .env):
+  true  → Scrape Naukri → Filter → Auto-Apply → Extract recruiter emails → Send
+  false → Skip scrape   → Load MongoDB backlog → Apply & Email
+
+Usage:
+  python naukri/main.py
+"""
+
+import sys
+import time
+import random
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+# Ensure UTF-8 output to prevent Windows cp1252 charmap encoding errors
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+# ── Path setup (resolve shared modules) ─────────────────────────
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import requests
+from naukri.config import NaukriConfig as Config
+from naukri.session.session_manager import get_authenticated_browser, is_authenticated, SESSION_FILE
+from naukri.database.mongo_handler import NaukriMongoHandler
+from naukri.scraper.job_scraper import scrape_naukri_jobs
+from naukri.scraper.auto_apply import auto_apply_to_job
+from mailer.smtp_handler import SMTPHandler
+from mailer.email_verifier import verify_email
+
+
+def print_banner():
+    mode_desc = (
+        "🟢 MODE: LIVE SCRAPING & APPLY"
+        if Config.SCRAPE_MODE else
+        "🟡 MODE: BACKLOG MODE (MongoDB Jobs)"
+    )
+    print("""
+╔══════════════════════════════════════════════════════════╗
+║         Naukri AI Job Application Automator              ║
+║         Scrape → Filter → Auto-Apply + Email → Send      ║
+╚══════════════════════════════════════════════════════════╝
+    """)
+    print(f"┌{'─' * 53}┐")
+    print(f"│  {mode_desc:<51}│")
+    if Config.SCRAPE_MODE:
+        print(f"│     Scrape Naukri ➜ Auto-Apply ➜ AI Cold Email       │")
+    else:
+        print(f"│     Skip Scrape ➜ Apply to DB Jobs ➜ AI Email        │")
+    print(f"└{'─' * 53}┘")
+
+
+def print_step(step_num: int, title: str):
+    print(f"\n{'=' * 55}")
+    print(f"  STEP {step_num}: {title.upper()}")
+    print(f"{'=' * 55}")
+
+
+def check_ollama(base_url: str, model: str) -> bool:
+    try:
+        r = requests.get(f"{base_url}/api/tags", timeout=5)
+        if r.status_code == 200:
+            models = [m.get("name", "") for m in r.json().get("models", [])]
+            matched = any(model in m for m in models)
+            tag = "✅" if matched else "⚠️ "
+            print(f"[Init] {tag} Ollama running | Model '{model}' {'available' if matched else 'not found locally'}")
+            return True
+    except Exception:
+        print("[Init] ⚠️  Ollama not reachable — cold emails will use templates")
+    return False
+
+
+def is_job_relevant(job: dict, target_keywords: list[str], max_exp: float) -> bool:
+    """Filter by role title keywords and maximum experience threshold."""
+    text = f"{job.get('title', '')} {job.get('description', '')}".lower()
+
+    # Relevancy check
+    matched = any(kw.lower() in text for kw in target_keywords)
+    if not matched:
+        return False
+
+    # Experience check
+    min_exp = job.get("min_exp", 0.0)
+    if min_exp > max_exp:
+        return False
+
+    return True
+
+
+EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
+IGNORE_EMAIL_DOMAINS = {
+    "naukri.com", "infoedge.com", "gmail.com", "yahoo.com",
+    "example.com", "company.com", "domain.com", "w3.org"
+}
+
+
+def extract_emails_from_text(text: str) -> list[str]:
+    raw = EMAIL_REGEX.findall(text)
+    clean = []
+    for e in raw:
+        domain = e.split("@")[-1].lower()
+        if domain not in IGNORE_EMAIL_DOMAINS and len(e) < 60:
+            clean.append(e.lower())
+    return list(set(clean))
+
+
+def generate_cold_email(job: dict, candidate_info: dict,
+                        ollama_base: str, ollama_model: str) -> str:
+    """Generate a high-converting cold email pitch for the recruiter."""
+    prompt = (
+        f"You are {candidate_info['name']}, an experienced {candidate_info['role']} with {candidate_info['exp']} of experience.\n"
+        f"Key skills: {candidate_info['skills']}\n"
+        f"Current Location: {candidate_info['location']}\n"
+        f"Notice Period: {candidate_info['notice_period']}\n"
+        f"Expected CTC: {candidate_info['expected_ctc']}\n\n"
+        f"Write a concise, professional cold job application email to the hiring manager for the role of '{job.get('title')}' at '{job.get('company')}'.\n"
+        f"Job description summary: {job.get('description', '')[:300]}\n\n"
+        "Requirements:\n"
+        "- Max 100-120 words. High impact and direct.\n"
+        "- Emphasize immediate availability and hands-on ML/AI experience.\n"
+        "- Mention that resume is attached.\n"
+        "- Professional sign-off with candidate name and mobile number.\n"
+        "Return ONLY the email body. No subject line."
+    )
+    try:
+        resp = requests.post(
+            f"{ollama_base}/api/generate",
+            json={"model": ollama_model, "prompt": prompt, "stream": False,
+                  "options": {"num_predict": 200}},
+            timeout=25,
+        )
+        body = (resp.json().get("response") or "").strip()
+        if body:
+            return body
+    except Exception:
+        pass
+
+    # Fallback template
+    return (
+        f"Dear Hiring Team,\n\n"
+        f"I am writing to express my strong interest in the {job.get('title', 'AI/ML')} role at {job.get('company', 'your company')}. "
+        f"With {candidate_info['exp']} of hands-on experience in building machine learning pipelines, fine-tuning LLMs, and scalable deployment, "
+        f"I can immediately contribute to your team's initiatives.\n\n"
+        f"I am currently based in {candidate_info['location']} and can join {candidate_info['notice_period']}. "
+        f"My updated resume is attached for your review. I look forward to connecting.\n\n"
+        f"Best regards,\n"
+        f"{candidate_info['name']}\n"
+        f"Mobile: {candidate_info['mobile']}\n"
+        f"LinkedIn: {candidate_info['linkedin']}"
+    )
+
+
+def run_pipeline():
+    start_time = datetime.now(timezone.utc)
+    print_banner()
+    Config.display()
+
+    if not SESSION_FILE.exists():
+        print("\n" + "!" * 58)
+        print("⚠️  NOTICE: No saved Naukri session cookies found!")
+        print("   Naukri.com requires an active session cookie to bypass")
+        print("   Akamai bot protection and submit 1-click applications.")
+        print("   If you haven't logged in yet, run:")
+        print("   👉 python naukri/tools/save_session.py")
+        print("!" * 58 + "\n")
+
+    check_ollama(Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL)
+
+    print("\n[Init] Connecting to MongoDB...")
+    db = NaukriMongoHandler(
+        Config.MONGO_URI, Config.MONGO_DB,
+        Config.NAUKRI_JOBS_COLLECTION, Config.NAUKRI_APPLIED_COLLECTION,
+        Config.NAUKRI_EMAILS_COLLECTION, Config.NAUKRI_SENT_COLLECTION,
+    )
+
+    scraped_jobs = []
+    apply_results = []
+    applied_count = 0
+    external_count = 0
+    emails_sent_count = 0
+
+    # Candidate profile dictionary
+    candidate_data = {
+        "name":                  Config.YOUR_NAME,
+        "role":                  Config.YOUR_ROLE,
+        "skills":                Config.YOUR_SKILLS,
+        "exp":                   Config.YOUR_EXPERIENCE,
+        "relevant_exp":          Config.RELEVANT_EXPERIENCE,
+        "mobile":                Config.YOUR_MOBILE,
+        "linkedin":              Config.YOUR_LINKEDIN,
+        "github":                Config.YOUR_GITHUB,
+        "portfolio":             Config.YOUR_PORTFOLIO,
+        "current_ctc":           Config.CURRENT_CTC,
+        "expected_ctc":          Config.EXPECTED_CTC,
+        "notice_period":         Config.NOTICE_PERIOD,
+        "highest_qualification": Config.HIGHEST_QUALIFICATION,
+        "current_location":      Config.CURRENT_LOCATION,
+        "location":              Config.CURRENT_LOCATION,
+        "offers_in_hand":        Config.OFFERS_IN_HAND,
+    }
+
+    # ── STEP 1: Job Discovery ────────────────────────────────────
+    if Config.SCRAPE_MODE:
+        print_step(1, "SCRAPE JOBS FROM NAUKRI.COM")
+        playwright, browser, context, page = get_authenticated_browser(headless=Config.HEADLESS)
+        try:
+            scraped_jobs = scrape_naukri_jobs(
+                page,
+                keywords=Config.KEYWORDS,
+                locations=Config.LOCATIONS,
+                max_target_exp=Config.MAX_TARGET_EXPERIENCE,
+                max_per_keyword=Config.MAX_POSTS_PER_KEYWORD,
+                pages_per_search=2,
+            )
+            # Save to MongoDB
+            new_saved = sum(1 for j in scraped_jobs if db.save_job(j))
+            print(f"[Pipeline] 💾 {new_saved} new jobs saved to MongoDB (out of {len(scraped_jobs)} scraped)")
+        finally:
+            browser.close()
+            playwright.stop()
+    else:
+        print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
+        print("[Pipeline] ⏭️  NAUKRI_SCRAPE_MODE=false — Skipping web scrape")
+        scraped_jobs = list(db.jobs.find())
+        print(f"[Pipeline] 📂 Loaded {len(scraped_jobs)} existing jobs from MongoDB backlog")
+
+    # ── STEP 2: Filter by Relevancy & Experience ─────────────────
+    print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
+    relevant = []
+    skipped = 0
+    for j in scraped_jobs:
+        if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
+            relevant.append(j)
+        else:
+            skipped += 1
+
+    applied_cutoff = datetime.now(timezone.utc) - timedelta(days=Config.APPLY_COOLDOWN_DAYS)
+    already_handled_ids = set(
+        d["job_id"] for d in db.applied.find(
+            {
+                "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
+                "applied_at": {"$gte": applied_cutoff}
+            },
+            {"job_id": 1}
+        )
+    )
+
+    relevant_ids = {j.get("job_id") for j in relevant}
+    already_done = len(relevant_ids.intersection(already_handled_ids))
+    pending_new  = len(relevant) - already_done
+
+    print(f"[Filter] 🎯 {len(relevant)} jobs match your profile keywords ({skipped} skipped)")
+    print(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
+
+    # ── STEP 3: Auto-Apply (Native Naukri) ────────────────────────
+    if Config.AUTO_APPLY and relevant:
+        print_step(3, f"AUTO-APPLY TO NAUKRI JOBS (max {Config.MAX_APPLIES_PER_DAY}/day)")
+        jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
+        pending = [j for j in jobs_to_apply
+                   if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
+
+        if pending:
+            print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining)")
+            p2, browser2, context2, page2 = get_authenticated_browser(headless=Config.HEADLESS)
+            try:
+                for i, job in enumerate(pending, 1):
+                    try:
+                        title_clean   = job.get("title", "")
+                        company_clean = job.get("company", "")
+                        print(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
+                        result = auto_apply_to_job(page2, job, candidate_data)
+                        db.save_application(result)
+
+                        if result["status"] == "applied":
+                            print(f"[Apply] ✅ Applied: {result['message']}")
+                            applied_count += 1
+                        elif result["status"] == "external_ats":
+                            print(f"[Apply] 🔗 External ATS → {result['message'][:80]}")
+                            external_count += 1
+                        elif result["status"] == "already_applied":
+                            print(f"[Apply] ⏭️  Already applied — skipping")
+                        elif result["status"] == "closed":
+                            print(f"[Apply] 🔒 Job Closed — {result['message']}")
+                        else:
+                            print(f"[Apply] ❌ Failed: {result['message']}")
+
+                        apply_results.append(result)
+                    except Exception as loop_err:
+                        print(f"[Apply] ⚠️  Error on job {i}: {loop_err}")
+
+                    time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,
+                                             Config.DELAY_BETWEEN_ACTIONS + 2))
+            finally:
+                browser2.close()
+                p2.stop()
+
+            print(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count}")
+        else:
+            print("[Apply] ✅ All relevant jobs already applied or on cooldown!")
+    elif not Config.AUTO_APPLY:
+        print("\n[Apply] ⏭️  NAUKRI_AUTO_APPLY=false — Skipping native apply step")
+
+    # ── STEP 4: Extract Recruiter Emails from Descriptions ────────
+    print_step(4, "EXTRACT RECRUITER EMAILS FROM JOB DESCRIPTIONS")
+    email_records_new = 0
+    for job in relevant:
+        desc = job.get("description", "")
+        if not desc:
+            continue
+        emails_found = extract_emails_from_text(desc)
+        for em in emails_found:
+            rec = {
+                "email":   em,
+                "company": job.get("company", ""),
+                "title":   job.get("title", ""),
+                "source":  "naukri_description",
+            }
+            if db.save_email(rec):
+                email_records_new += 1
+
+    print(f"[Pipeline] 💾 {email_records_new} new recruiter emails saved to MongoDB")
+
+    # ── STEP 5: Verify Recipient Emails (DNS & MX) ────────────────
+    print_step(5, "VERIFY RECIPIENT EMAILS (DNS & MX RECORDS)")
+    pending_emails = db.get_pending_emails(Config.EMAIL_COOLDOWN_DAYS)
+    verified_emails = []
+
+    for item in pending_emails[:Config.MAX_EMAILS_PER_DAY]:
+        em = item.get("email")
+        if em and verify_email(em):
+            verified_emails.append(item)
+            print(f"[Verifier] ✅ {em} → MX valid")
+        else:
+            print(f"[Verifier] ❌ {em} → MX not found — skipped")
+
+    print(f"[Pipeline] 🎯 {len(verified_emails)} verified emails ready to send")
+
+    # ── STEP 6: Generate Emails with Ollama & Dispatch ────────────
+    if verified_emails and Config.SMTP_EMAIL and Config.SMTP_PASSWORD:
+        print_step(6, f"GENERATE EMAILS WITH OLLAMA & SEND ({len(verified_emails)} recipients)")
+        mailer = SMTPHandler()
+        for idx, item in enumerate(verified_emails, 1):
+            recipient = item["email"]
+            company   = item.get("company", "your company")
+            role      = item.get("title", "AI/ML Engineer")
+            print(f"\n[Email] [{idx}/{len(verified_emails)}] Composing for {recipient} ({company})...")
+
+            body = generate_cold_email(
+                {"title": role, "company": company, "description": ""},
+                candidate_data, Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL
+            )
+
+            subject = f"Application: {role} - {Config.YOUR_NAME} (Immediate Joiner)"
+            sent_ok = mailer.send_email(
+                to_email=recipient,
+                subject=subject,
+                body=body,
+                attachment_path=Config.RESUME_PATH,
+                company_name=company,
+            )
+
+            if sent_ok:
+                db.log_sent_email(recipient, subject, company)
+                emails_sent_count += 1
+                print(f"[Email] ✉️  Dispatched to {recipient}")
+            else:
+                print(f"[Email] ❌ Failed to dispatch to {recipient}")
+
+            time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,
+                                     Config.DELAY_BETWEEN_ACTIONS + 2))
+
+    # ── Summary ──────────────────────────────────────────────────
+    elapsed = str(datetime.now(timezone.utc) - start_time).split(".")[0]
+    print("\n" + "=" * 55)
+    print("  ✅ NAUKRI PIPELINE COMPLETE")
+    print("=" * 55)
+    print(f"  Jobs Scraped     : {len(scraped_jobs)}")
+    print(f"  Native Applied   : {applied_count}")
+    print(f"  External ATS     : {external_count}")
+    print(f"  Emails Sent      : {emails_sent_count}")
+    print(f"  Time Elapsed     : {elapsed}")
+    print("─" * 37)
+    print(f"  DB: Total Jobs   : {db.jobs.count_documents({})}")
+    print(f"  DB: Total Applied: {db.applied.count_documents({})}")
+    print(f"  DB: Emails Found : {db.emails.count_documents({})}")
+    print(f"  DB: Emails Sent  : {db.sent.count_documents({})}")
+    print("=" * 55)
+
+
+if __name__ == "__main__":
+    run_pipeline()

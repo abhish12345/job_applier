@@ -156,7 +156,7 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             const placeholder = (inp.placeholder || '').toLowerCase();
             const ctx = `${label} ${name} ${placeholder}`;
 
-            if (/phone|mobile|tel|number/i.test(ctx)) {
+            if (/phone|mobile|tel|contact/i.test(ctx)) {
                 setVal(inp, c.mobile);
                 logs.push(`Filled phone: ${c.mobile}`);
             } else if (/linkedin/i.test(ctx)) {
@@ -165,18 +165,36 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/github|git/i.test(ctx)) {
                 setVal(inp, c.github);
                 logs.push(`Filled github: ${c.github}`);
-            } else if (/website|portfolio|url/i.test(ctx)) {
-                setVal(inp, c.linkedin || c.github);
-                logs.push(`Filled portfolio: ${c.linkedin || c.github}`);
-            } else if (/salary|compensation|expected/i.test(ctx)) {
-                setVal(inp, c.salary || 'Competitive');
-                logs.push(`Filled salary: ${c.salary}`);
-            } else if (/year|experience/i.test(ctx)) {
-                setVal(inp, c.exp || '2.5');
-                logs.push(`Filled experience: ${c.exp}`);
-            } else if (/notice|start|availability/i.test(ctx)) {
-                setVal(inp, 'Immediately');
-                logs.push(`Filled availability: Immediately`);
+            } else if (/website|portfolio|link|url/i.test(ctx)) {
+                setVal(inp, c.portfolio || c.linkedin || c.github);
+                logs.push(`Filled portfolio: ${c.portfolio || c.linkedin}`);
+            } else if (/current.*(ctc|salary|comp|package)|present.*(ctc|salary)/i.test(ctx)) {
+                setVal(inp, c.current_ctc || '5.19 LPA');
+                logs.push(`Filled current CTC: ${c.current_ctc || '5.19 LPA'}`);
+            } else if (/expected.*(ctc|salary|comp|package)|desired.*(ctc|salary)|fixed.*(ctc|salary)/i.test(ctx)) {
+                setVal(inp, c.expected_ctc || '9.00 LPA');
+                logs.push(`Filled expected CTC: ${c.expected_ctc || '9.00 LPA'}`);
+            } else if (/ctc|salary|compensation/i.test(ctx)) {
+                setVal(inp, c.expected_ctc || '9.00 LPA');
+                logs.push(`Filled salary: ${c.expected_ctc || '9.00 LPA'}`);
+            } else if (/notice|how.*soon|join|start.*date|availability/i.test(ctx)) {
+                setVal(inp, c.notice_period || 'Immediately');
+                logs.push(`Filled notice period: ${c.notice_period || 'Immediately'}`);
+            } else if (/relevant.*(exp|year)/i.test(ctx)) {
+                setVal(inp, c.relevant_exp || '2 years');
+                logs.push(`Filled relevant experience: ${c.relevant_exp || '2 years'}`);
+            } else if (/year|total.*exp|experience/i.test(ctx)) {
+                setVal(inp, c.exp || '2.5 years');
+                logs.push(`Filled total experience: ${c.exp || '2.5 years'}`);
+            } else if (/qualification|degree|education|college|university|highest.*study|graduat/i.test(ctx)) {
+                setVal(inp, c.highest_qualification || 'B.Tech in Electronics & Communication');
+                logs.push(`Filled qualification: ${c.highest_qualification}`);
+            } else if (/current.*location|city|where.*located|based in|residence/i.test(ctx)) {
+                setVal(inp, c.current_location || 'Noida, UP');
+                logs.push(`Filled location: ${c.current_location || 'Noida, UP'}`);
+            } else if (/offer.*hand|any.*offer|competing.*offer|other.*offer/i.test(ctx)) {
+                setVal(inp, c.offers_in_hand || '1');
+                logs.push(`Filled offers in hand: ${c.offers_in_hand || '1'}`);
             } else {
                 setVal(inp, 'Yes');
                 logs.push(`Filled default 'Yes' for [${label || name}]`);
@@ -283,6 +301,14 @@ def auto_apply_to_job(
     your_mobile: str = "",
     your_linkedin: str = "",
     your_github: str = "",
+    your_portfolio: str = "",
+    current_ctc: str = "5.19 LPA",
+    expected_ctc: str = "9.00 LPA",
+    notice_period: str = "Immediately",
+    highest_qualification: str = "B.Tech in Electronics & Communication",
+    current_location: str = "Noida, UP",
+    offers_in_hand: str = "1",
+    relevant_experience: str = "2 years",
 ) -> dict:
     """
     Navigate to job page, click Apply, handle screening questions, fill intro note, submit.
@@ -424,15 +450,23 @@ def auto_apply_to_job(
         )
 
         candidate_data = {
-            "name":       your_name,
-            "role":       your_role,
-            "skills":     your_skills,
-            "exp":        your_exp,
-            "mobile":     your_mobile,
-            "linkedin":   your_linkedin,
-            "github":     your_github,
-            "salary":     "Competitive / Flexible",
-            "intro_note": intro_note,
+            "name":                  your_name,
+            "role":                  your_role,
+            "skills":                your_skills,
+            "exp":                   your_exp,
+            "mobile":                your_mobile,
+            "linkedin":              your_linkedin,
+            "github":                your_github,
+            "portfolio":             your_portfolio,
+            "current_ctc":           current_ctc,
+            "expected_ctc":          expected_ctc,
+            "notice_period":         notice_period,
+            "highest_qualification": highest_qualification,
+            "current_location":      current_location,
+            "offers_in_hand":        offers_in_hand,
+            "relevant_exp":          relevant_experience,
+            "salary":                expected_ctc or "9.00 LPA",
+            "intro_note":            intro_note,
         }
 
         # ── Auto-fill screening questions & textareas ─────────────

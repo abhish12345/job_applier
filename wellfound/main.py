@@ -227,6 +227,13 @@ def run_pipeline():
                             your_mobile=Config.YOUR_MOBILE,
                             your_linkedin=Config.YOUR_LINKEDIN,
                             your_github=Config.YOUR_GITHUB,
+                            current_ctc=Config.CURRENT_CTC,
+                            expected_ctc=Config.EXPECTED_CTC,
+                            notice_period=Config.NOTICE_PERIOD,
+                            highest_qualification=Config.HIGHEST_QUALIFICATION,
+                            current_location=Config.CURRENT_LOCATION,
+                            offers_in_hand=Config.OFFERS_IN_HAND,
+                            relevant_experience=Config.RELEVANT_EXPERIENCE,
                         )
                         db.save_application(result)
 

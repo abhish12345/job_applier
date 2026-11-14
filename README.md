@@ -2,10 +2,10 @@
 
 An intelligent, multi-platform job application and recruitment outreach automation suite powered by **Local LLMs (Ollama)**, **Playwright**, and **MongoDB**. 
 
-It automates the entire application lifecycle across **LinkedIn** and **Wellfound (AngelList)**:
-1. **Scraping**: Collects posts and job listings with anti-bot evasion.
+It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, and **Naukri.com**:
+1. **Scraping**: Collects posts and job listings with anti-bot evasion across all three platforms.
 2. **Filtering**: Matches candidate keywords and enforces strict experience limits ($\le 3.0$ years).
-3. **Wellfound Native Auto-Apply**: Completes application modals with real-time AI-tailored intro pitches.
+3. **Native Auto-Apply**: Completes application modals and screening questionnaires on Wellfound and Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers.
 4. **Email Extraction**: Discovers recruiter email addresses hidden inside job descriptions.
 5. **DNS & MX Verification**: Validates recipient mail servers in real time to prevent bounces.
 6. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized emails via Ollama (`gemma3:27b`, `gpt-oss:20b`).
@@ -238,6 +238,13 @@ python wellfound\tools\save_session.py
 ```
 A browser window will launch. Log in to Wellfound, navigate to the job feed, and press `ENTER` in your terminal. Cookies will be saved to `wellfound/session/wf_cookies.json`.
 
+### Naukri Session Setup
+Run the dedicated session saver tool:
+```bash
+python naukri\tools\save_session.py
+```
+A visible browser window will open at the Naukri login page. Enter your credentials or mobile OTP. Once logged in, your session cookies will be saved to `naukri/session/naukri_cookies.json` automatically.
+
 ---
 
 ## 🚀 Daily Usage
@@ -259,6 +266,15 @@ python wellfound\main.py
 
 - **Scrape & Auto-Apply (`WF_SCRAPE_MODE=true`)**: Scrapes target role listings (`ai-engineer`, `machine-learning-engineer`, etc.) via Wellfound's Apollo cache, saves them to MongoDB, applies to eligible listings, and emails recruiters.
 - **Backlog Apply (`WF_SCRAPE_MODE=false`)**: Skips the web scrape, loads the remaining unapplied jobs from MongoDB, and applies to the next daily batch (e.g., 40 applications/day) with custom AI intro pitches.
+
+### Running the Naukri Pipeline
+
+```bash
+python naukri\main.py
+```
+
+- **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching Indian and remote jobs across target keywords (`machine-learning-engineer`, `ai-engineer`, etc.), answers recruiter screening questionnaires (CTC, Notice Period, Qualification), applies natively with your uploaded resume, and extracts recruiter emails.
+- **Backlog Apply (`NAUKRI_SCRAPE_MODE=false`)**: Applies directly to saved jobs stored in MongoDB.
 
 ---
 

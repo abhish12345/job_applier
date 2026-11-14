@@ -17,6 +17,11 @@ wellfound/session/wf_cookies.json
 *cookies.json
 *.cookies
 
+# ─── Naukri Session & Cookies ────────────────────────────────
+naukri/session/
+!naukri/session/.gitkeep
+naukri/session/naukri_cookies.json
+
 # ─── Scraper Debug Dumps & Output ────────────────────────────
 wellfound/tools/debug_output/
 debug_output/

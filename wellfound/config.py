@@ -76,6 +76,15 @@ class WellfoundConfig:
     YOUR_GITHUB    = os.getenv("YOUR_GITHUB", "")
     RESUME_PATH    = os.getenv("RESUME_PATH", "assets/Abhishek_Kumar.pdf")
 
+    # ── Screening & Compensation ─────────────────────────────────
+    CURRENT_CTC           = os.getenv("CURRENT_CTC", "5.19 LPA")
+    EXPECTED_CTC          = os.getenv("EXPECTED_CTC", "9.00 LPA")
+    NOTICE_PERIOD         = os.getenv("NOTICE_PERIOD", "Immediately")
+    HIGHEST_QUALIFICATION = os.getenv("HIGHEST_QUALIFICATION", "B.Tech in Electronics & Communication")
+    CURRENT_LOCATION      = os.getenv("CURRENT_LOCATION", "Noida, UP")
+    OFFERS_IN_HAND        = os.getenv("OFFERS_IN_HAND", "1")
+    RELEVANT_EXPERIENCE   = os.getenv("RELEVANT_EXPERIENCE", "2 years")
+
     # ── Ollama ───────────────────────────────────────────────────
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL    = os.getenv("OLLAMA_MODEL", "gemma3:12b")

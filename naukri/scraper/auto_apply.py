@@ -159,9 +159,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
 
         // 1. Text Inputs inside chatbot / questionnaire containers
         const inputs = document.querySelectorAll(
-            '.chatbot_content input[type="text"], .chatbot_content input[type="number"], ' +
-            '.questContainer input[type="text"], .questContainer input[type="number"], ' +
-            'form[name="chatbotForm"] input, [class*="apply-dialog"] input[type="text"]'
+            '.chatbot_content input[type="text"], .chatbot_content input[type="number"], .chatbot_content textarea, ' +
+            '.questContainer input[type="text"], .questContainer input[type="number"], .questContainer textarea, ' +
+            'form[name="chatbotForm"] input, form[name="chatbotForm"] textarea, ' +
+            '[class*="apply-dialog"] input, [class*="apply-dialog"] textarea, ' +
+            '[class*="drawer"] input, [class*="drawer"] textarea, ' +
+            '[role="dialog"] input, [role="dialog"] textarea'
         );
 
         for (const inp of inputs) {
@@ -184,7 +187,6 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             const ctx = `${label} ${name} ${placeholder}`;
 
             if (/current.*(ctc|salary|package|comp)|present.*(ctc|salary)/i.test(ctx)) {
-                // If asking for lakhs as number e.g. "5.19"
                 const val = /in.*lakh|lpa/i.test(ctx) ? '5.19' : (c.current_ctc || '5.19 LPA');
                 setVal(inp, val);
                 logs.push(`Filled Current CTC: ${val}`);
@@ -214,6 +216,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             } else if (/offer.*hand|any.*offer|competing.*offer/i.test(ctx)) {
                 setVal(inp, c.offers_in_hand || '1');
                 logs.push(`Filled Offers in Hand: ${c.offers_in_hand}`);
+            } else if (/project|achievement|describe|explain|why|interest|role|about/i.test(ctx)) {
+                setVal(inp, "Passionate AI/ML engineer with 2.5+ years building and deploying scalable Python, PyTorch, and LLM applications.");
+                logs.push(`Filled Project/Profile text for [${label || name}]`);
+            } else if (/skill|tool|technolog|stack|framework/i.test(ctx)) {
+                setVal(inp, c.skills || 'Python, Machine Learning, Deep Learning, PyTorch, LLMs, LangChain, FastAPI');
+                logs.push(`Filled Skills for [${label || name}]`);
             } else {
                 setVal(inp, 'Yes');
                 logs.push(`Filled default 'Yes' for [${label || name}]`);
@@ -222,7 +230,7 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
 
         // 2. Radio Groups
         const radioGroups = {};
-        for (const r of document.querySelectorAll('.chatbot_content input[type="radio"], .questContainer input[type="radio"]')) {
+        for (const r of document.querySelectorAll('.chatbot_content input[type="radio"], .questContainer input[type="radio"], [class*="drawer"] input[type="radio"], [role="dialog"] input[type="radio"], [class*="chatbot"] input[type="radio"]')) {
             if (!radioGroups[r.name]) radioGroups[r.name] = [];
             radioGroups[r.name].push(r);
         }
@@ -243,16 +251,16 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             }
 
             // Decide choice:
-            // Immediate / 15 Days / Yes
+            // 30 Days / Immediate / Yes
             let target = 'yes';
             if (/notice/i.test(qText)) {
-                target = 'immediate';
+                target = '30';
             }
 
             let chosen = null;
             for (const r of group) {
                 const lbl = (r.closest('label') || r.parentElement)?.innerText.toLowerCase() || '';
-                if (lbl.includes(target) || (target === 'immediate' && (lbl.includes('0') || lbl.includes('15') || lbl.includes('immediate')))) {
+                if (lbl.includes(target) || (target === '30' && (lbl.includes('30') || lbl.includes('1 month') || lbl.includes('immediate') || lbl.includes('15')))) {
                     chosen = r;
                     break;
                 }
@@ -266,12 +274,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
         }
 
         // 3. Dropdowns
-        for (const sel of document.querySelectorAll('.chatbot_content select, .questContainer select')) {
+        for (const sel of document.querySelectorAll('.chatbot_content select, .questContainer select, [class*="drawer"] select, [role="dialog"] select, [class*="chatbot"] select')) {
             if (sel.value && sel.selectedIndex > 0) continue;
             let chosenIndex = -1;
             for (let i = 1; i < sel.options.length; i++) {
                 const optText = (sel.options[i].text || '').toLowerCase();
-                if (/immediate|0.*days|15.*days|b\.tech|bachelor|engineering|noida|delhi|yes/i.test(optText)) {
+                if (/30.*days|1.*month|immediate|0.*days|15.*days|b\.tech|bachelor|engineering|noida|delhi|yes/i.test(optText)) {
                     chosenIndex = i;
                     break;
                 }
@@ -393,10 +401,21 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
         # Scroll into view and click
         apply_btn.scroll_into_view_if_needed()
         time.sleep(0.5)
-        _js_click_el(page, apply_btn)
+        try:
+            apply_btn.click(timeout=3000)
+        except Exception:
+            _js_click_el(page, apply_btn)
         time.sleep(random.uniform(2.5, 3.5))
 
         # Check if 1-Click Success occurred immediately
+        # (Naukri replaces the apply button with <span class="already-applied">Applied</span>)
+        for el in page.query_selector_all(".already-applied, [class*='already-applied'], span"):
+            txt = el.inner_text().strip().lower()
+            if txt in ("applied", "already applied"):
+                result["status"]  = "applied"
+                result["message"] = "Applied successfully via 1-click apply"
+                return result
+
         success_msg = page.query_selector(
             ".apply-message, [class*='success-msg'], "
             "div:has-text('Successfully applied'), "
@@ -424,14 +443,16 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
         chatbot = page.query_selector(
             ".chatbot_Drawer, .chatbot_content, .questContainer, "
             "form[name='chatbotForm'], [class*='apply-dialog'], "
-            "[class*='chatbot']"
+            "[class*='chatbot'], [class*='drawer'], [class*='Drawer'], "
+            "[role='dialog'], [class*='modal'], [class*='apply-modal'], "
+            "[class*='questionnaire']"
         )
 
         if chatbot:
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
             for turn in range(5):
                 # Check what question was asked by the chatbot
-                bot_msgs = page.query_selector_all(".botMsg")
+                bot_msgs = page.query_selector_all(".botMsg, [class*='botMsg'], [class*='quest-text'], [class*='question-text']")
                 latest_q = bot_msgs[-1].inner_text().strip() if bot_msgs else ""
 
                 # 1. Answer Radio options if present
@@ -449,11 +470,18 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     if not chosen and radios:
                         chosen = radios[0]
                     if chosen:
-                        _js_click_el(page, chosen)
+                        try:
+                            chosen.click(timeout=1500)
+                        except Exception:
+                            _js_click_el(page, chosen)
                         time.sleep(0.8)
 
                 # 2. Answer text inputs inside chatbot using Ollama AI with intelligent fallback
-                text_input = page.query_selector(".textArea[contenteditable='true'], .chatbot_Drawer input[type='text']")
+                text_input = page.query_selector(
+                    ".textArea[contenteditable='true'], .chatbot_Drawer input[type='text'], "
+                    "[class*='drawer'] input[type='text'], [class*='drawer'] textarea, "
+                    "[role='dialog'] textarea, [role='dialog'] input[type='text']"
+                )
                 if text_input and text_input.is_visible():
                     try:
                         ai_answer = generate_ai_screening_answer(
@@ -465,13 +493,18 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         )
                         print(f"[Naukri Apply] 🤖 Screening Answer ({'AI' if ollama_base else 'Profile'}): \"{ai_answer}\"")
                         text_input.click()
-                        page.keyboard.type(ai_answer)
+                        text_input.fill(ai_answer)
                         time.sleep(0.5)
-                    except Exception as err:
-                        print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
+                    except Exception:
+                        try:
+                            page.keyboard.type(ai_answer)
+                        except Exception as err:
+                            print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
 
                 # Also run general form solver for static inputs if any
-                _solve_naukri_screening_form(page, candidate)
+                form_logs = _solve_naukri_screening_form(page, candidate)
+                for fl in form_logs:
+                    print(f"[Naukri Apply] 📝 {fl}")
 
                 # 3. Click Send / Save button
                 send_btn = page.query_selector(
@@ -479,16 +512,25 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     ".chatbot_content button:has-text('Submit'), "
                     ".chatbot_content button:has-text('Save and Apply'), "
                     ".chatbot_content button:has-text('Next'), "
-                    "form[name='chatbotForm'] button[type='submit']"
+                    "form[name='chatbotForm'] button[type='submit'], "
+                    "[class*='drawer'] button:has-text('Submit'), "
+                    "[class*='drawer'] button:has-text('Save and Apply'), "
+                    "[class*='drawer'] button:has-text('Next'), "
+                    "[role='dialog'] button:has-text('Submit'), "
+                    "[role='dialog'] button:has-text('Save and Apply'), "
+                    "[role='dialog'] button:has-text('Next')"
                 )
                 if send_btn:
-                    _js_click_el(page, send_btn)
+                    try:
+                        send_btn.click(timeout=2000)
+                    except Exception:
+                        _js_click_el(page, send_btn)
                     time.sleep(random.uniform(2.0, 3.0))
 
                 # Check if succeeded
                 confirmed = False
-                for b in page.query_selector_all("button, [class*='already-applied']"):
-                    if b.inner_text().strip().lower() in ("applied", "already applied"):
+                for b in page.query_selector_all("button, [class*='already-applied'], span"):
+                    if "applied" in b.inner_text().strip().lower():
                         confirmed = True
                         break
                 if not confirmed:
@@ -501,8 +543,8 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         # Final verification
         post_applied = False
-        for b in page.query_selector_all("button, [class*='already-applied']"):
-            if b.inner_text().strip().lower() in ("applied", "already applied"):
+        for b in page.query_selector_all("button, [class*='already-applied'], span"):
+            if "applied" in b.inner_text().strip().lower():
                 post_applied = True
                 break
 

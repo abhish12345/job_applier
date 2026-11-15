@@ -97,7 +97,29 @@ def generate_ai_screening_answer(
     if json_ans:
         return json_ans
 
-    # 1. Previous Interview / Application (must precede general application/experience checks)
+    # 1. Name & Contact Info
+    if any(k in q_lower for k in ["first name", "given name"]):
+        return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
+    if any(k in q_lower for k in ["last name", "family name", "surname"]):
+        parts = candidate.get("name", "Abhishek Kumar").split()
+        return candidate.get("last_name", parts[-1] if len(parts) > 1 else "Kumar")
+    if any(k in q_lower for k in ["full name", "your name", "candidate name", "what is your name"]):
+        return candidate.get("name", "Abhishek Kumar")
+    if any(k in q_lower for k in ["email", "e-mail", "mail address"]):
+        return candidate.get("email", "abhishekkumarnwd71@gmail.com")
+    if any(k in q_lower for k in ["phone", "mobile", "contact number", "whatsapp number"]):
+        mob = candidate.get("mobile", candidate.get("phone", "+91-9431853882"))
+        if any(w in q_lower for w in ["digit", "10", "number"]):
+            return re.sub(r"\D", "", mob)[-10:]
+        return mob
+    if any(k in q_lower for k in ["linkedin"]):
+        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    if any(k in q_lower for k in ["github"]):
+        return candidate.get("github", "https://github.com/abhish12345")
+    if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
+        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+
+    # 2. Previous Interview / Application (must precede general application/experience checks)
     if any(k in q_lower for k in [
         "previously applied", "applied previously", "interviewed by", "interviewed before",
         "attended interview", "appeared for interview", "applied before", "interviewed previously",
@@ -301,7 +323,35 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             const placeholder = (inp.placeholder || '').toLowerCase();
             const ctx = `${label} ${name} ${placeholder}`;
 
-            if (/current.*(ctc|salary|package|comp)|present.*(ctc|salary)/i.test(ctx)) {
+            if (/first.*name|given.*name/i.test(ctx)) {
+                const fname = c.first_name || (c.name ? c.name.split(' ')[0] : 'Abhishek');
+                setVal(inp, fname);
+                logs.push(`Filled First Name: ${fname}`);
+            } else if (/last.*name|family.*name|surname/i.test(ctx)) {
+                const parts = (c.name || 'Abhishek Kumar').split(' ');
+                const lname = c.last_name || (parts.length > 1 ? parts[parts.length - 1] : 'Kumar');
+                setVal(inp, lname);
+                logs.push(`Filled Last Name: ${lname}`);
+            } else if (/full.*name|candidate.*name|^name$/i.test(ctx) || (ctx.includes('name') && !ctx.includes('company') && !ctx.includes('user') && !ctx.includes('skill') && !ctx.includes('college'))) {
+                setVal(inp, c.name || 'Abhishek Kumar');
+                logs.push(`Filled Full Name: ${c.name || 'Abhishek Kumar'}`);
+            } else if (/email|e-mail|mail/i.test(ctx)) {
+                setVal(inp, c.email || 'abhishekkumarnwd71@gmail.com');
+                logs.push(`Filled Email: ${c.email || 'abhishekkumarnwd71@gmail.com'}`);
+            } else if (/phone|mobile|tel|contact/i.test(ctx)) {
+                const mob = /digit|number|10/i.test(ctx) ? (c.mobile || '9431853882').replace(/\D/g, '').slice(-10) : (c.mobile || '+91-9431853882');
+                setVal(inp, mob);
+                logs.push(`Filled Phone: ${mob}`);
+            } else if (/linkedin/i.test(ctx)) {
+                setVal(inp, c.linkedin || 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/');
+                logs.push(`Filled LinkedIn: ${c.linkedin}`);
+            } else if (/github|git/i.test(ctx)) {
+                setVal(inp, c.github || 'https://github.com/abhish12345');
+                logs.push(`Filled GitHub: ${c.github}`);
+            } else if (/portfolio|website|link|url/i.test(ctx)) {
+                setVal(inp, c.portfolio || 'https://abhi-portfolio-green.vercel.app/');
+                logs.push(`Filled Portfolio: ${c.portfolio}`);
+            } else if (/current.*(ctc|salary|package|comp)|present.*(ctc|salary)/i.test(ctx)) {
                 const val = /in.*lakh|lpa/i.test(ctx) ? '5.19' : (c.current_ctc || '5.19 LPA');
                 setVal(inp, val);
                 logs.push(`Filled Current CTC: ${val}`);

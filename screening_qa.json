@@ -2,6 +2,14 @@
   "_description": "Comprehensive Screening Q&A Configuration for Job Portals (Naukri, Wellfound, LinkedIn). Modify any answers to suit your personal preferences.",
   "candidate_profile": {
     "name": "Abhishek Kumar",
+    "first_name": "Abhishek",
+    "last_name": "Kumar",
+    "email": "abhishekkumarnwd71@gmail.com",
+    "mobile": "+91-9431853882",
+    "phone": "+91-9431853882",
+    "linkedin": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/",
+    "github": "https://github.com/abhish12345",
+    "portfolio": "https://abhi-portfolio-green.vercel.app/",
     "role": "AI/ML Engineer",
     "total_experience": "2.5+ years",
     "relevant_experience": "2 years",
@@ -17,6 +25,85 @@
     "key_skills": "Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB"
   },
   "keyword_qa_rules": [
+    {
+      "category": "First Name",
+      "keywords": [
+        "first name",
+        "given name"
+      ],
+      "answer": "Abhishek"
+    },
+    {
+      "category": "Last Name",
+      "keywords": [
+        "last name",
+        "family name",
+        "surname"
+      ],
+      "answer": "Kumar"
+    },
+    {
+      "category": "Full Name",
+      "keywords": [
+        "full name",
+        "your name",
+        "candidate name",
+        "what is your name"
+      ],
+      "answer": "Abhishek Kumar"
+    },
+    {
+      "category": "Email Address",
+      "keywords": [
+        "email",
+        "email address",
+        "e-mail",
+        "mail address"
+      ],
+      "answer": "abhishekkumarnwd71@gmail.com"
+    },
+    {
+      "category": "Phone & Mobile Number",
+      "keywords": [
+        "phone",
+        "mobile",
+        "contact number",
+        "phone number",
+        "mobile number",
+        "whatsapp number"
+      ],
+      "numeric_answer": "9431853882",
+      "answer": "+91-9431853882"
+    },
+    {
+      "category": "LinkedIn URL",
+      "keywords": [
+        "linkedin",
+        "linkedin profile",
+        "linkedin url"
+      ],
+      "answer": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/"
+    },
+    {
+      "category": "GitHub URL",
+      "keywords": [
+        "github",
+        "github profile",
+        "github url"
+      ],
+      "answer": "https://github.com/abhish12345"
+    },
+    {
+      "category": "Portfolio & Website",
+      "keywords": [
+        "portfolio",
+        "website",
+        "portfolio link",
+        "personal site",
+        "portfolio url"
+      ],
+      "answer": "https://abhi-portfolio-green.vercel.app/"
+    },
     {
       "category": "Company History & Previous Interviews",
       "keywords": [
@@ -302,7 +389,7 @@
         "backlog",
         "active backlogs"
       ],
-      "answer": "Graduated in 2022 with no active backlogs."
+      "answer": "Graduated in 2024 with no active backlogs."
     },
     {
       "category": "Current Location",

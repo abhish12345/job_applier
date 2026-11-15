@@ -166,7 +166,29 @@ def _generate_ai_screening_answer(
     if json_ans:
         return json_ans
 
-    # 1. Previous Interview / Application (must precede general application/experience checks)
+    # 1. Name & Contact Info
+    if any(k in q_lower for k in ["first name", "given name"]):
+        return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
+    if any(k in q_lower for k in ["last name", "family name", "surname"]):
+        parts = candidate.get("name", "Abhishek Kumar").split()
+        return candidate.get("last_name", parts[-1] if len(parts) > 1 else "Kumar")
+    if any(k in q_lower for k in ["full name", "your name", "candidate name", "what is your name"]):
+        return candidate.get("name", "Abhishek Kumar")
+    if any(k in q_lower for k in ["email", "e-mail", "mail address"]):
+        return candidate.get("email", "abhishekkumarnwd71@gmail.com")
+    if any(k in q_lower for k in ["phone", "mobile", "contact number", "whatsapp number"]):
+        mob = candidate.get("mobile", candidate.get("phone", "+91-9431853882"))
+        if any(w in q_lower for w in ["digit", "10", "number"]):
+            return re.sub(r"\D", "", mob)[-10:]
+        return mob
+    if any(k in q_lower for k in ["linkedin"]):
+        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    if any(k in q_lower for k in ["github"]):
+        return candidate.get("github", "https://github.com/abhish12345")
+    if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
+        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+
+    # 2. Previous Interview / Application (must precede general application/experience checks)
     if any(k in q_lower for k in [
         "previously applied", "applied previously", "interviewed by", "interviewed before",
         "attended interview", "appeared for interview", "applied before", "interviewed previously",
@@ -360,7 +382,22 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             const placeholder = (inp.placeholder || '').toLowerCase();
             const ctx = `${label} ${name} ${placeholder}`;
 
-            if (/phone|mobile|tel|contact/i.test(ctx)) {
+            if (/first.*name|given.*name/i.test(ctx)) {
+                const fname = c.first_name || (c.name ? c.name.split(' ')[0] : 'Abhishek');
+                setVal(inp, fname);
+                logs.push(`Filled first name: ${fname}`);
+            } else if (/last.*name|family.*name|surname/i.test(ctx)) {
+                const parts = (c.name || 'Abhishek Kumar').split(' ');
+                const lname = c.last_name || (parts.length > 1 ? parts[parts.length - 1] : 'Kumar');
+                setVal(inp, lname);
+                logs.push(`Filled last name: ${lname}`);
+            } else if (/full.*name|candidate.*name|^name$/i.test(ctx) || (ctx.includes('name') && !ctx.includes('company') && !ctx.includes('user') && !ctx.includes('skill') && !ctx.includes('college'))) {
+                setVal(inp, c.name || 'Abhishek Kumar');
+                logs.push(`Filled full name: ${c.name || 'Abhishek Kumar'}`);
+            } else if (/email|e-mail|mail/i.test(ctx)) {
+                setVal(inp, c.email || 'abhishekkumarnwd71@gmail.com');
+                logs.push(`Filled email: ${c.email || 'abhishekkumarnwd71@gmail.com'}`);
+            } else if (/phone|mobile|tel|contact/i.test(ctx)) {
                 setVal(inp, c.mobile);
                 logs.push(`Filled phone: ${c.mobile}`);
             } else if (/linkedin/i.test(ctx)) {
@@ -673,10 +710,14 @@ def auto_apply_to_job(
 
         candidate_data = {
             "name":                  your_name,
+            "first_name":            your_name.split()[0] if your_name else "Abhishek",
+            "last_name":             your_name.split()[-1] if len(your_name.split()) > 1 else "Kumar",
+            "email":                 "abhishekkumarnwd71@gmail.com",
+            "mobile":                your_mobile,
+            "phone":                 your_mobile,
             "role":                  your_role,
             "skills":                your_skills,
             "exp":                   your_exp,
-            "mobile":                your_mobile,
             "linkedin":              your_linkedin,
             "github":                your_github,
             "portfolio":             your_portfolio,

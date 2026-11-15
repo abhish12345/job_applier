@@ -194,11 +194,15 @@ def run_pipeline():
     # Candidate profile dictionary
     candidate_data = {
         "name":                  Config.YOUR_NAME,
+        "first_name":            Config.YOUR_NAME.split()[0] if Config.YOUR_NAME else "Abhishek",
+        "last_name":             Config.YOUR_NAME.split()[-1] if len(Config.YOUR_NAME.split()) > 1 else "Kumar",
+        "email":                 getattr(Config, "SMTP_EMAIL", "abhishekkumarnwd71@gmail.com"),
+        "mobile":                Config.YOUR_MOBILE,
+        "phone":                 Config.YOUR_MOBILE,
         "role":                  Config.YOUR_ROLE,
         "skills":                Config.YOUR_SKILLS,
         "exp":                   Config.YOUR_EXPERIENCE,
         "relevant_exp":          Config.RELEVANT_EXPERIENCE,
-        "mobile":                Config.YOUR_MOBILE,
         "linkedin":              Config.YOUR_LINKEDIN,
         "github":                Config.YOUR_GITHUB,
         "portfolio":             Config.YOUR_PORTFOLIO,

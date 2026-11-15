@@ -385,20 +385,22 @@ def run_pipeline():
             )
 
             subject = f"Application: {role} - {Config.YOUR_NAME} (Immediate Joiner)"
-            sent_ok = mailer.send_email(
+            res = mailer.send_email(
                 to_email=recipient,
                 subject=subject,
                 body=body,
                 attachment_path=Config.RESUME_PATH,
                 company_name=company,
             )
+            sent_ok = res.get("status") == "sent" if isinstance(res, dict) else bool(res)
 
             if sent_ok:
                 db.log_sent_email(recipient, subject, company)
                 emails_sent_count += 1
                 print(f"[Email] ✉️  Dispatched to {recipient}")
             else:
-                print(f"[Email] ❌ Failed to dispatch to {recipient}")
+                err = res.get("error") if isinstance(res, dict) else "unknown"
+                print(f"[Email] ❌ Failed to dispatch to {recipient}: {err}")
 
             time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,
                                      Config.DELAY_BETWEEN_ACTIONS + 2))

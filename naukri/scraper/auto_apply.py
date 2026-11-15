@@ -329,13 +329,22 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             pass
 
         # Check if already applied
-        already = page.query_selector(
-            "button:has-text('Already Applied'), "
-            "[class*='already-applied'], "
-            "div:has-text('You have already applied'), "
-            "span:has-text('Already Applied')"
-        )
-        if already:
+        is_already_applied = False
+        for b in page.query_selector_all("button, [class*='already-applied'], [class*='applied-button']"):
+            txt = b.inner_text().strip().lower()
+            if txt in ("applied", "already applied"):
+                is_already_applied = True
+                break
+        if not is_already_applied:
+            already_el = page.query_selector(
+                "[class*='already-applied'], "
+                "div:has-text('You have already applied'), "
+                "span:has-text('Already Applied')"
+            )
+            if already_el:
+                is_already_applied = True
+
+        if is_already_applied:
             result["status"]  = "already_applied"
             result["message"] = "Already applied to this job"
             return result
@@ -363,13 +372,19 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             result["message"]     = "External ATS (Company site apply)"
             return result
 
-        # Find Native Apply button
-        apply_btn = page.query_selector(
-            "button:has-text('Apply'):not([disabled]), "
+        # Find Native Apply button (must NOT be already applied)
+        apply_btn = None
+        for b in page.query_selector_all(
+            "button:not([disabled]), "
             ".apply-button:not([disabled]), "
-            "[class*='apply-button']:not([disabled]), "
-            "button:has-text('Apply on Naukri'):not([disabled])"
-        )
+            "[class*='apply-button']:not([disabled])"
+        ):
+            txt = b.inner_text().strip().lower()
+            if "applied" in txt:
+                continue
+            if "apply" in txt:
+                apply_btn = b
+                break
 
         if not apply_btn:
             result["message"] = "Apply button not found on page"
@@ -471,25 +486,42 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     time.sleep(random.uniform(2.0, 3.0))
 
                 # Check if succeeded
-                confirmed = page.query_selector(
-                    ".apply-message, div:has-text('Successfully applied'), "
-                    "div:has-text('Application sent'), button:has-text('Already Applied')"
-                )
+                confirmed = False
+                for b in page.query_selector_all("button, [class*='already-applied']"):
+                    if b.inner_text().strip().lower() in ("applied", "already applied"):
+                        confirmed = True
+                        break
+                if not confirmed:
+                    confirmed = page.query_selector(
+                        ".apply-message, div:has-text('Successfully applied'), "
+                        "div:has-text('Application sent')"
+                    )
                 if confirmed:
                     break
 
         # Final verification
-        post_applied = page.query_selector(
-            "button:has-text('Already Applied'), "
-            "[class*='already-applied'], "
-            "div:has-text('Successfully applied'), "
-            "div:has-text('Application sent')"
-        )
+        post_applied = False
+        for b in page.query_selector_all("button, [class*='already-applied']"):
+            if b.inner_text().strip().lower() in ("applied", "already applied"):
+                post_applied = True
+                break
 
-        apply_btn_still_there = page.query_selector(
-            "button:has-text('Apply'):not([disabled]), "
-            ".apply-button:not([disabled])"
-        )
+        if not post_applied:
+            post_applied = page.query_selector(
+                "[class*='already-applied'], "
+                "div:has-text('Successfully applied'), "
+                "div:has-text('Application sent')"
+            )
+
+        # Check if an unclicked Apply button is still present
+        apply_btn_still_there = None
+        for b in page.query_selector_all("button:not([disabled]), .apply-button:not([disabled])"):
+            txt = b.inner_text().strip().lower()
+            if "applied" in txt:
+                continue
+            if "apply" in txt:
+                apply_btn_still_there = b
+                break
 
         if post_applied or success_msg:
             result["status"]  = "applied"

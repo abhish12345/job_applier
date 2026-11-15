@@ -121,7 +121,7 @@ class SMTPHandler:
         server.login(self.email, self.password)
         return server
 
-    def _build_message(self, to_email: str, subject: str, body_plain: str) -> MIMEMultipart:
+    def _build_message(self, to_email: str, subject: str, body_plain: str, attachment_path: str = None) -> MIMEMultipart:
         """
         Build a properly structured anti-spam email:
         - multipart/mixed  (top level, has attachment)
@@ -155,10 +155,11 @@ class SMTPHandler:
         msg.attach(alt_part)
 
         # ── Resume attachment ─────────────────────────────────
-        if os.path.exists(self.resume_path):
-            with open(self.resume_path, "rb") as f:
+        target_resume = attachment_path or self.resume_path
+        if target_resume and os.path.exists(target_resume):
+            with open(target_resume, "rb") as f:
                 pdf_data = f.read()
-            resume_name = os.path.basename(self.resume_path)
+            resume_name = os.path.basename(target_resume)
             attachment = MIMEApplication(pdf_data, _subtype="pdf")
             attachment.add_header(
                 "Content-Disposition",
@@ -168,7 +169,7 @@ class SMTPHandler:
             msg.attach(attachment)
             print(f"[Mailer] Resume attached: {resume_name}")
         else:
-            print(f"[Mailer] Resume not found at '{self.resume_path}' — sending without attachment")
+            print(f"[Mailer] Resume not found at '{target_resume}' — sending without attachment")
 
         return msg
 
@@ -186,7 +187,16 @@ class SMTPHandler:
     # ─────────────────────────────────────────────────────────
     # SEND SINGLE EMAIL
     # ─────────────────────────────────────────────────────────
-    def send_email(self, to_email: str, subject: str, body: str) -> dict:
+    def send_email(
+        self,
+        to_email: str,
+        subject: str,
+        body: str,
+        *args,
+        attachment_path: str = None,
+        company_name: str = None,
+        **kwargs
+    ) -> dict:
         """
         Send a single email with proper anti-spam structure.
         Returns result dict with status and error info.
@@ -207,7 +217,7 @@ class SMTPHandler:
         try:
             # Always attach static signature (strips AI-written one, adds real one)
             body_with_sig = attach_signature(body)
-            msg    = self._build_message(to_email, subject, body_with_sig)
+            msg    = self._build_message(to_email, subject, body_with_sig, attachment_path=attachment_path)
             server = self._connect()
             server.sendmail(self.email, [to_email], msg.as_bytes())
             server.quit()

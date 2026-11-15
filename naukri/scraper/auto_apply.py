@@ -441,32 +441,38 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         # Check if Screening Questionnaire or Chatbot opened
         chatbot = page.query_selector(
-            ".chatbot_Drawer, .chatbot_content, .questContainer, "
-            "form[name='chatbotForm'], [class*='apply-dialog'], "
-            "[class*='chatbot'], [class*='drawer'], [class*='Drawer'], "
-            "[role='dialog'], [class*='modal'], [class*='apply-modal'], "
-            "[class*='questionnaire']"
+            ".chatbot_Drawer, .chatbot_content, .chatbot_MessageContainer, "
+            ".questContainer, form[name='chatbotForm'], [class*='apply-dialog'], "
+            "[class*='chatbot']:not(.nI-gNb-drawer), [class*='questionnaire']"
         )
 
         if chatbot:
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
-            for turn in range(5):
+            for turn in range(8):
+                drawer = page.query_selector(".chatbot_Drawer, .chatbot_content, .questContainer, form[name='chatbotForm']")
+                if not drawer or not drawer.is_visible():
+                    break
+
                 # Check what question was asked by the chatbot
-                bot_msgs = page.query_selector_all(".botMsg, [class*='botMsg'], [class*='quest-text'], [class*='question-text']")
+                bot_msgs = page.query_selector_all(".chatbot_Drawer .botMsg, .botMsg, [class*='quest-text'], [class*='question-text']")
                 latest_q = bot_msgs[-1].inner_text().strip() if bot_msgs else ""
 
+                # Check if completion message
+                if any(w in latest_q.lower() for w in ["successfully applied", "application sent", "applied successfully", "thank you for applying"]):
+                    break
+
                 # 1. Answer Radio options if present
-                radios = page.query_selector_all(".ssrc__label, .singleselect-radiobutton label, [class*='radio'] label")
+                radios = page.query_selector_all(".chatbot_Drawer .ssrc__label, .chatbot_Drawer label, .questContainer input[type='radio']")
                 if radios:
                     chosen = None
                     if any(w in latest_q.lower() for w in ["notice", "days", "joining"]):
                         chosen = page.query_selector(
-                            ".ssrc__label:has-text('30'), label:has-text('30'), "
-                            ".ssrc__label:has-text('1 Month'), label:has-text('1 Month'), "
-                            ".ssrc__label:has-text('Immediate'), label:has-text('Immediate')"
+                            ".chatbot_Drawer .ssrc__label:has-text('30'), .chatbot_Drawer label:has-text('30'), "
+                            ".chatbot_Drawer .ssrc__label:has-text('1 Month'), .chatbot_Drawer label:has-text('1 Month'), "
+                            ".chatbot_Drawer .ssrc__label:has-text('Immediate'), .chatbot_Drawer label:has-text('Immediate')"
                         )
                     if not chosen:
-                        chosen = page.query_selector(".ssrc__label:has-text('Yes'), label:has-text('Yes')")
+                        chosen = page.query_selector(".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')")
                     if not chosen and radios:
                         chosen = radios[0]
                     if chosen:
@@ -478,9 +484,9 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
                 # 2. Answer text inputs inside chatbot using Ollama AI with intelligent fallback
                 text_input = page.query_selector(
-                    ".textArea[contenteditable='true'], .chatbot_Drawer input[type='text'], "
-                    "[class*='drawer'] input[type='text'], [class*='drawer'] textarea, "
-                    "[role='dialog'] textarea, [role='dialog'] input[type='text']"
+                    ".chatbot_Drawer .textArea[contenteditable='true'], "
+                    ".chatbot_Drawer input[type='text'], .chatbot_Drawer textarea, "
+                    ".questContainer input[type='text'], .questContainer textarea"
                 )
                 if text_input and text_input.is_visible():
                     try:
@@ -493,13 +499,11 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         )
                         print(f"[Naukri Apply] 🤖 Screening Answer ({'AI' if ollama_base else 'Profile'}): \"{ai_answer}\"")
                         text_input.click()
-                        text_input.fill(ai_answer)
-                        time.sleep(0.5)
-                    except Exception:
-                        try:
-                            page.keyboard.type(ai_answer)
-                        except Exception as err:
-                            print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
+                        time.sleep(0.3)
+                        page.keyboard.type(ai_answer, delay=15)
+                        time.sleep(0.8)
+                    except Exception as err:
+                        print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
 
                 # Also run general form solver for static inputs if any
                 form_logs = _solve_naukri_screening_form(page, candidate)
@@ -508,28 +512,21 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
                 # 3. Click Send / Save button
                 send_btn = page.query_selector(
-                    ".sendMsg, [class*='sendMsg'], "
-                    ".chatbot_content button:has-text('Submit'), "
-                    ".chatbot_content button:has-text('Save and Apply'), "
-                    ".chatbot_content button:has-text('Next'), "
-                    "form[name='chatbotForm'] button[type='submit'], "
-                    "[class*='drawer'] button:has-text('Submit'), "
-                    "[class*='drawer'] button:has-text('Save and Apply'), "
-                    "[class*='drawer'] button:has-text('Next'), "
-                    "[role='dialog'] button:has-text('Submit'), "
-                    "[role='dialog'] button:has-text('Save and Apply'), "
-                    "[role='dialog'] button:has-text('Next')"
+                    ".chatbot_Drawer .sendMsg, .chatbot_Drawer .send, "
+                    ".chatbot_Drawer button:has-text('Save'), .chatbot_Drawer button:has-text('Submit'), "
+                    ".chatbot_content button:has-text('Submit'), .chatbot_content button:has-text('Save and Apply'), "
+                    ".chatbot_content button:has-text('Next'), form[name='chatbotForm'] button[type='submit']"
                 )
                 if send_btn:
                     try:
                         send_btn.click(timeout=2000)
                     except Exception:
                         _js_click_el(page, send_btn)
-                    time.sleep(random.uniform(2.0, 3.0))
+                    time.sleep(random.uniform(2.5, 3.5))
 
                 # Check if succeeded
                 confirmed = False
-                for b in page.query_selector_all("button, [class*='already-applied'], span"):
+                for b in page.query_selector_all(".already-applied, [class*='already-applied']"):
                     if "applied" in b.inner_text().strip().lower():
                         confirmed = True
                         break
@@ -543,14 +540,13 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         # Final verification
         post_applied = False
-        for b in page.query_selector_all("button, [class*='already-applied'], span"):
+        for b in page.query_selector_all(".already-applied, [class*='already-applied']"):
             if "applied" in b.inner_text().strip().lower():
                 post_applied = True
                 break
 
         if not post_applied:
             post_applied = page.query_selector(
-                "[class*='already-applied'], "
                 "div:has-text('Successfully applied'), "
                 "div:has-text('Application sent')"
             )

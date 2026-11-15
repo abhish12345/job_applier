@@ -29,75 +29,85 @@ IGNORE_DOMAINS = {
     "naukri.com", "infoedge.com", "example.com", "company.com", "domain.com", "w3.org"
 }
 
-_SCREENING_RULES_CACHE = None
+_SCREENING_DATA_CACHE = None
 
 
-def _get_screening_json_answer(question: str) -> str | None:
-    """Check screening_qa.json for any matching keyword rule (highest user priority)."""
-    global _SCREENING_RULES_CACHE
-    if _SCREENING_RULES_CACHE is None:
-        _SCREENING_RULES_CACHE = []
-        possible_paths = [
-            Path(__file__).resolve().parents[2] / "screening_qa.json",
-            Path.cwd() / "screening_qa.json",
+def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
+    """
+    Load screening_qa.json and return:
+    1. keyword_qa_rules (list of rule dicts for word-based matching)
+    2. kb_text (formatted knowledge base string for Gemma 3 reasoning context)
+    3. candidate_profile (candidate dict)
+    """
+    global _SCREENING_DATA_CACHE
+    if _SCREENING_DATA_CACHE is not None:
+        return _SCREENING_DATA_CACHE
+
+    rules = []
+    profile = {}
+    kb_text = ""
+
+    possible_paths = [
+        Path(__file__).resolve().parents[2] / "screening_qa.json",
+        Path.cwd() / "screening_qa.json",
+    ]
+    data = None
+    for p in possible_paths:
+        if p.is_file():
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    break
+            except Exception:
+                pass
+
+    if data:
+        profile = data.get("candidate_profile", {})
+        rules = data.get("keyword_qa_rules", [])
+
+        # Build clean knowledge base context for Gemma 3 reasoning
+        kb_lines = [
+            f"Candidate: {profile.get('name', 'Abhishek Kumar')} (First: {profile.get('first_name', 'Abhishek')}, Last: {profile.get('last_name', 'Kumar')})",
+            f"Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Mobile: {profile.get('mobile', '+91-9431853882')}",
+            f"Role: {profile.get('role', 'AI/ML Engineer')}",
+            f"Total Experience: {profile.get('total_experience', '2.5+ years')} (Relevant in AI/ML: {profile.get('relevant_experience', '2 years')})",
+            f"Current CTC: {profile.get('current_ctc', '5.19 LPA')} | Expected CTC: {profile.get('expected_ctc', '8.50 LPA')} (Negotiable: Yes)",
+            f"Notice Period: {profile.get('notice_period', '30 days')} (Currently serving notice: Yes, Notice buyout: Open)",
+            f"Current Location: {profile.get('current_location', 'Noida, UP')} (Relocation: Willing to relocate, Work Mode: Open to WFO/Hybrid)",
+            f"Company History: Never previously applied or interviewed with the company",
+            f"Walk-in / In-Person Interview: Ready and available to attend walk-in drive in person",
+            f"Service Bond: No, not open to service agreement bonds",
+            f"Shift Flexibility: Yes, comfortable in flexible shifts | Weekend Support: Yes, available for on-call",
+            f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
+            f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
+            f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB')}",
+            f"Background Verification: Clean legal record, authorized to work in India",
+            f"Documents: All relieving letters, payslips, and education documents ready",
         ]
-        for p in possible_paths:
-            if p.is_file():
-                try:
-                    with open(p, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                        _SCREENING_RULES_CACHE = data.get("keyword_qa_rules", [])
-                        break
-                except Exception:
-                    pass
+        kb_text = "\n".join(kb_lines)
 
-    if not _SCREENING_RULES_CACHE:
-        return None
+    _SCREENING_DATA_CACHE = (rules, kb_text, profile)
+    return _SCREENING_DATA_CACHE
 
-    clean_q = question.strip().lower()
-    needs_number = any(w in clean_q for w in ["number", "digit", "in lpa", "in year", "in days"])
 
-    for rule in _SCREENING_RULES_CACHE:
+def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> str:
+    """
+    Deterministic word-based screening answer engine (used directly and as safe fallback).
+    Evaluates screening_qa.json rules first, then core candidate rules and tech rules.
+    """
+    q_lower = clean_q.lower()
+    rules, _, _ = _load_screening_knowledge_base()
+    needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in year", "in days"])
+
+    # 1. Check keyword rules from screening_qa.json
+    for rule in rules:
         keywords = rule.get("keywords", [])
-        if any(k in clean_q for k in keywords):
+        if any(k in q_lower for k in keywords):
             if needs_number and rule.get("numeric_answer"):
                 return str(rule["numeric_answer"])
             return str(rule.get("answer", ""))
 
-    return None
-
-
-def extract_emails_from_text(text: str) -> list[str]:
-    raw = EMAIL_REGEX.findall(text)
-    clean = []
-    for e in raw:
-        d = e.split("@")[-1].lower()
-        if d not in IGNORE_DOMAINS and len(e) < 60:
-            clean.append(e.lower())
-    return list(set(clean))
-
-
-def generate_ai_screening_answer(
-    question: str,
-    candidate: dict,
-    job: dict,
-    ollama_base: str = "",
-    ollama_model: str = "",
-) -> str:
-    """
-    Generate dynamic screening answers using intelligent rule-based parsing with Ollama AI fallback.
-    Factual fields (CTC, notice period, location, experience, walk-in, previous interview) are answered
-    with 100% precision. Truly open-ended questions use Ollama AI or specialized role fallbacks.
-    """
-    clean_q = question.strip()
-    q_lower = clean_q.lower()
-
-    # 0. Check external screening_qa.json rule engine (highest user priority)
-    json_ans = _get_screening_json_answer(clean_q)
-    if json_ans:
-        return json_ans
-
-    # 1. Name & Contact Info
+    # 2. Name & Contact Info
     if any(k in q_lower for k in ["first name", "given name"]):
         return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
     if any(k in q_lower for k in ["last name", "family name", "surname"]):
@@ -119,7 +129,7 @@ def generate_ai_screening_answer(
     if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
         return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
 
-    # 2. Previous Interview / Application (must precede general application/experience checks)
+    # 3. Previous Interview / Application (cooling period)
     if any(k in q_lower for k in [
         "previously applied", "applied previously", "interviewed by", "interviewed before",
         "attended interview", "appeared for interview", "applied before", "interviewed previously",
@@ -127,14 +137,14 @@ def generate_ai_screening_answer(
     ]):
         return "No, I have not previously applied or interviewed with the company."
 
-    # 2. Walk-in Drive / In-Person Interview Availability
+    # 4. Walk-in Drive / In-Person Interview Availability
     if any(k in q_lower for k in [
         "walk-in", "walkin", "walk in", "drive", "in-person", "in person",
         "f2f", "face to face", "ready to attend", "attend interview in person"
     ]):
         return "Yes, ready and available to attend the walk-in drive in person."
 
-    # 3. Notice Period & Availability
+    # 5. Notice Period & Availability
     if any(k in q_lower for k in ["serving notice", "currently serving", "on notice"]):
         return "Currently serving notice period, available to join in 30 days."
     if any(k in q_lower for k in ["notice", "availability", "how soon", "joining period", "start date"]):
@@ -142,7 +152,7 @@ def generate_ai_screening_answer(
             return "30"
         return candidate.get("notice_period", "30 days")
 
-    # 4. Experience Questions (overall vs relevant)
+    # 6. Experience Questions (overall vs relevant)
     if any(k in q_lower for k in ["relevant exp", "relevant experience"]):
         if any(w in q_lower for w in ["number", "digit", "in year"]):
             return "2"
@@ -156,7 +166,7 @@ def generate_ai_screening_answer(
             return "2.5"
         return str(candidate.get("experience", candidate.get("exp", "2.5 years")))
 
-    # 5. Compensation & CTC
+    # 7. Compensation & CTC
     if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package"]):
         if any(w in q_lower for w in ["lakh", "number", "in lpa"]):
             return "8.50"
@@ -166,7 +176,7 @@ def generate_ai_screening_answer(
             return "5.19"
         return candidate.get("current_ctc", "5.19 LPA")
 
-    # 6. Relocation & Work Mode
+    # 8. Relocation & Work Mode
     if any(k in q_lower for k in ["relocate", "relocation", "willing to move", "open to relocate"]):
         return "Yes, willing to relocate."
     if any(k in q_lower for k in ["work from office", "wfo", "hybrid", "onsite", "on-site", "office"]):
@@ -174,26 +184,26 @@ def generate_ai_screening_answer(
     if any(k in q_lower for k in ["shift", "rotational", "night shift", "uk shift", "us shift"]):
         return "Yes, comfortable working in flexible shifts."
 
-    # 7. Background Verification & Work Authorization
+    # 9. Background Verification & Work Authorization
     if any(k in q_lower for k in [
         "background check", "background verification", "bgv", "work authorization",
         "authorized to work", "legal right", "citizen"
     ]):
         return "Yes, authorized to work and open to background verification."
 
-    # 8. Offers in hand
+    # 10. Offers in hand
     if any(k in q_lower for k in ["offer in hand", "competing offer", "any offer", "offers in hand"]):
         return str(candidate.get("offers_in_hand", "1"))
 
-    # 9. Qualification & Education
+    # 11. Qualification & Education
     if any(k in q_lower for k in ["qualification", "degree", "education", "highest study", "college", "university"]):
         return candidate.get("highest_qualification", "B.Tech in Electronics & Communication")
 
-    # 10. Current Location
+    # 12. Current Location
     if any(k in q_lower for k in ["current location", "where are you located", "based in", "city", "residence", "staying"]):
         return candidate.get("current_location", "Noida, UP")
 
-    # 11. Specific Hands-On Tech Experience
+    # 13. Specific Hands-On Tech Experience
     if "databricks" in q_lower or "pyspark" in q_lower:
         return "Yes, extensive hands-on experience building and deploying data and ML pipelines in Databricks."
     if any(k in q_lower for k in ["chatbot", "genai", "llm", "ai agent", "generative ai", "rag"]):
@@ -205,44 +215,11 @@ def generate_ai_screening_answer(
     if any(k in q_lower for k in ["pytorch", "tensorflow", "deep learning", "nlp"]):
         return "Yes, extensive hands-on experience with Python, PyTorch, and deep learning architectures."
 
-    # 12. General Affirmative for "Are you / Have you / Do you / Can you"
+    # 14. General Affirmative for "Are you / Have you / Do you / Can you"
     if q_lower.startswith(("are you", "have you", "do you", "can you", "will you", "is there")):
         return "Yes, confirmed."
 
-    # 13. Try Ollama AI for complex open-ended screening questions (e.g., project descriptions, why company)
-    if ollama_base and ollama_model:
-        try:
-            prompt = (
-                f"Candidate: {candidate.get('name', 'Abhishek Kumar')}, {candidate.get('role', 'AI/ML Engineer')} "
-                f"with {candidate.get('experience', '2.5 years')} experience.\n"
-                f"Key Skills: {candidate.get('skills', 'Python, Machine Learning, Deep Learning, NLP, Generative AI, PyTorch, LangChain, FastAPI')}.\n"
-                f"Target Job: {job.get('title', 'AI Engineer')} at {job.get('company', 'the company')}.\n\n"
-                f"Answer the following job screening question professionally and directly:\n"
-                f"Question: \"{clean_q}\"\n\n"
-                "Requirements:\n"
-                "- Keep it very concise (15 to 25 words maximum).\n"
-                "- High impact, authentic, directly addressing the question.\n"
-                "- Do NOT include quotes, greetings, or preamble.\n"
-                "- Return ONLY the exact answer string."
-            )
-            resp = requests.post(
-                f"{ollama_base}/api/generate",
-                json={
-                    "model": ollama_model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "options": {"num_predict": 40, "temperature": 0.2}
-                },
-                timeout=4,
-            )
-            if resp.status_code == 200:
-                answer = resp.json().get("response", "").strip().strip('"').strip("'")
-                if answer and len(answer) > 2:
-                    return answer
-        except Exception:
-            pass
-
-    # 14. Fallbacks for open-ended questions
+    # 15. Fallbacks for open-ended questions
     if any(k in q_lower for k in ["certif", "course", "training"]):
         return "Certified in Machine Learning, Deep Learning, and Generative AI pipelines."
     if any(k in q_lower for k in ["why", "fit", "reason", "interest"]):
@@ -253,6 +230,75 @@ def generate_ai_screening_answer(
         return candidate.get("skills", "Python, Machine Learning, Deep Learning, PyTorch, LLMs, FastAPI, MongoDB")
 
     return f"Experienced {candidate.get('role', 'AI/ML Engineer')} with hands-on delivery in Python, Machine Learning, and GenAI."
+
+
+def extract_emails_from_text(text: str) -> list[str]:
+    raw = EMAIL_REGEX.findall(text)
+    clean = []
+    for e in raw:
+        d = e.split("@")[-1].lower()
+        if d not in IGNORE_DOMAINS and len(e) < 60:
+            clean.append(e.lower())
+    return list(set(clean))
+
+
+def generate_ai_screening_answer(
+    question: str,
+    candidate: dict,
+    job: dict,
+    ollama_base: str = "",
+    ollama_model: str = "",
+) -> str:
+    """
+    Generate dynamic screening answers using Gemma 3 Reasoning with Knowledge Base grounding,
+    backed by automatic deterministic word-based fallback if the model is unreachable.
+    """
+    clean_q = question.strip()
+    if not clean_q:
+        return "Yes"
+
+    # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding
+    if ollama_base and ollama_model:
+        try:
+            _, kb_text, _ = _load_screening_knowledge_base()
+            prompt = (
+                "You are an expert screening assistant answering for candidate Abhishek Kumar.\n"
+                "Use ONLY the Candidate Knowledge Base below to reason and answer the screening question.\n\n"
+                "[CANDIDATE KNOWLEDGE BASE]\n"
+                f"{kb_text}\n\n"
+                f"Job Context: '{job.get('title', 'AI Engineer')}' at '{job.get('company', 'Company')}'\n"
+                f"Screening Question: \"{clean_q}\"\n\n"
+                "Instructions:\n"
+                "1. Answer strictly based on the Knowledge Base facts above. Do not invent or assume anything outside it.\n"
+                "2. If the question asks for a number, days, or amount, output ONLY that value (e.g. '8.50', '30', '2.5').\n"
+                "3. If it is a Yes/No question, begin directly with Yes or No.\n"
+                "4. Keep the answer direct, authentic, professional, and under 25 words.\n"
+                "5. Return ONLY the exact answer string. No quotes, greetings, or preamble."
+            )
+            resp = requests.post(
+                f"{ollama_base}/api/generate",
+                json={
+                    "model": ollama_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {
+                        "num_predict": 45,
+                        "temperature": 0.2,
+                        "top_p": 0.9,
+                    }
+                },
+                timeout=12,
+            )
+            if resp.status_code == 200:
+                answer = resp.json().get("response", "").strip().strip('"').strip("'")
+                if answer and len(answer) >= 1:
+                    return answer
+        except Exception:
+            # Model offline, timeout, or network error -> seamlessly fall back to word-based engine
+            pass
+
+    # Step 2: Fallback to deterministic word-based handling
+    return _word_based_screening_answer(clean_q, candidate, job)
 
 
 def _js_click_el(page: Page, element) -> None:

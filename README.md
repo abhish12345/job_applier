@@ -73,14 +73,22 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 ## ✨ Key Highlights
 
 - **Triple Platform Engine**:
-  - **LinkedIn Automator**: Scrapes posts under relevant hashtags/queries, extracts recruiter emails, filters non-technical contacts, and handles cold email outreach.
+  - **LinkedIn Automator**: Scrapes posts under relevant hashtags/queries, extracts recruiter emails, filters non-technical contacts, and handles interleaved AI cold email outreach.
   - **Wellfound Automator**: Accesses live startup listings via Next.js Apollo cache state, clicks native "Apply" buttons, crafts contextual AI intro notes, and submits applications automatically.
-  - **Naukri Automator**: Searches global/city job listings, handles 1-click apply, answers interactive screening chatbots (CTC, Notice Period, Qualification), and logs external ATS career site links.
-- **AI Form Filling with Fallback Templates**:
-  - **Factual Questions**: Exact candidate profile values (`CURRENT_CTC=5.19 LPA`, `EXPECTED_CTC=8.50 LPA`, `NOTICE_PERIOD=30 days`, `HIGHEST_QUALIFICATION`, `OFFERS_IN_HAND=1`) are submitted deterministically to guarantee accuracy.
-  - **Open-Ended Questions**: Custom questions (*"List certifications"*, *"Why this company?"*, *"Describe your ML projects"*) are answered dynamically via local Ollama (`gemma3:27b`).
-  - **Offline Fallback**: If Ollama is offline or times out, it automatically falls back to domain-specific answer templates without breaking the flow.
-- **Local AI (Zero API Cost & Privacy)**: Runs entirely locally or over a private network with Ollama models (`gemma3:27b`, `gpt-oss:20b`, `llama3`).
+  - **Naukri Automator**: Searches global/city job listings, handles 1-click apply, answers interactive screening chatbots (CTC, Notice Period, Qualification, Name, Contact, Walk-in), and logs external ATS career site links.
+- **Ground Truth Knowledge Base (`screening_qa.json`)**:
+  - Centralized candidate knowledge repository covering **34+ categorized scenarios** (Current/Expected CTC, Notice Period, Buyout, First/Last Name, Contact numbers, Relocation, WFO/Hybrid, Walk-in drives, Cooling periods, Service agreements, and Hands-on Tech stack).
+  - Both text and numeric formats supported (e.g. returns `"8.50"` when forms ask for LPA in numbers, or `"30"` when asked in days).
+- **AI Knowledge-Base Reasoning with 0ms Word-Based Fallback**:
+  - **Primary**: Local/Remote LLM (`qwen2.5:14b`, `gemma3:27b`) reasons over the candidate knowledge base context to deliver tailored, grounded answers without hallucinations.
+  - **Fallback**: If Ollama is offline, unreachable, or times out, the engine seamlessly routes to instant (0ms) deterministic word-based matching.
+- **Interleaved Streaming AI Email Generation & SMTP Dispatch**:
+  - Eliminates slow sequential batch processing by interleaving Ollama generation with immediate SMTP delivery and MongoDB logging.
+  - **Dynamic Pacing**: Generation time is absorbed into the anti-spam delay (`delay = max(5s, base_delay - gen_time)`), cutting overall run time by up to 40% while preserving Gmail reputation.
+- **Cooling Period & Walk-in Protection**:
+  - Automatically selects `"No"` for prior interview history within 6 months to bypass cooling period rejections.
+  - Automatically selects `"Yes"` for in-person walk-in drives, background verification, and work authorization.
+- **Local AI (Zero API Cost & Privacy)**: Runs entirely locally or over a private network with Ollama models (`qwen2.5:14b`, `command-r:35b`, `gemma3:27b`).
 - **Anti-Spam Verification**: Enforces professional tone guidelines and strips trigger buzzwords, formatting emails as RFC-compliant `multipart/mixed` and `multipart/alternative`.
 - **Deliverability Protection**: Checks MX records before sending to protect sender domain reputation and prevent bounces.
 - **Flexible Pipeline Modes**: Toggle between full live scraping or processing stored MongoDB backlogs with a single flag in `.env`.
@@ -90,8 +98,9 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 ## 📂 Project Structure
 
 ```
-├── main.py                     # LinkedIn automation entry point
+├── main.py                     # LinkedIn automation entry point (Interleaved AI + SMTP)
 ├── config.py                   # Central configuration & .env loader
+├── screening_qa.json           # Ground Truth Candidate Knowledge Base & screening rules
 ├── requirements.txt            # Python dependencies
 ├── .env.example                # Sample environment configuration template
 ├── .gitignore                  # Production-grade git ignore (protects cookies, PDFs, .env)
@@ -152,9 +161,11 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 2. **MongoDB**: Running locally at `mongodb://localhost:27017` or via MongoDB Atlas.
 3. **Ollama**: Installed and running locally or on a remote GPU server with a supported model:
    ```bash
-   ollama pull gemma3:27b
+   ollama pull qwen2.5:14b     # Recommended: Fast & high reasoning for both forms & emails
    # or
-   ollama pull gpt-oss:20b
+   ollama pull command-r:35b    # Best for enterprise cold email copywriting
+   # or
+   ollama pull gemma3:27b       # Deep technical reasoning
    ```
 4. **Google Chrome**: Installed on the system (used for safe non-headless Playwright sessions to bypass Akamai WAF).
 5. **Gmail Account & App Password**:

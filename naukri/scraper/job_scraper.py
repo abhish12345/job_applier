@@ -172,6 +172,14 @@ def scrape_naukri_jobs(
                             if min_exp > max_target_exp:
                                 continue
 
+                            # Detect if card already shows "Applied" badge on search results page
+                            card_applied = card.query_selector(".applied, [class*='applied'], span:has-text('Applied')")
+                            is_card_applied = False
+                            if card_applied:
+                                badge_txt = card_applied.inner_text().strip().lower()
+                                if badge_txt in ("applied", "already applied") or "applied on" in badge_txt:
+                                    is_card_applied = True
+
                             job_doc = {
                                 "job_id":       job_id,
                                 "title":        title,
@@ -185,6 +193,7 @@ def scrape_naukri_jobs(
                                 "description":  desc,
                                 "apply_url":    apply_url,
                                 "search_query": f"{kw} in {loc_label}",
+                                "is_already_applied": is_card_applied,
                             }
 
                             seen_ids.add(job_id)

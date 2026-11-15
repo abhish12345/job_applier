@@ -230,7 +230,18 @@ def run_pipeline():
                 pages_per_search=Config.PAGES_PER_SEARCH,
             )
             # Save to MongoDB
-            new_saved = sum(1 for j in scraped_jobs if db.save_job(j))
+            new_saved = 0
+            for j in scraped_jobs:
+                if db.save_job(j):
+                    new_saved += 1
+                if j.get("is_already_applied"):
+                    db.save_application({
+                        "job_id": j.get("job_id"),
+                        "title": j.get("title"),
+                        "company": j.get("company"),
+                        "status": "already_applied",
+                        "message": "Detected as already applied on Naukri search card",
+                    })
             print(f"[Pipeline] 💾 {new_saved} new jobs saved to MongoDB (out of {len(scraped_jobs)} scraped)")
         finally:
             browser.close()

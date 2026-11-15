@@ -559,16 +559,22 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         # Check if already applied
         is_already_applied = False
-        for b in page.query_selector_all("button, [class*='already-applied'], [class*='applied-button']"):
+        for b in page.query_selector_all("button, [class*='already-applied'], [class*='applied-button'], [class*='applied-status'], [class*='applied-tag']"):
             txt = b.inner_text().strip().lower()
-            if txt in ("applied", "already applied"):
+            if txt in ("applied", "already applied") or txt.startswith("applied on") or "already applied" in txt:
                 is_already_applied = True
                 break
         if not is_already_applied:
             already_el = page.query_selector(
                 "[class*='already-applied'], "
+                "[class*='applied-status'], "
+                "[class*='applied-tag'], "
                 "div:has-text('You have already applied'), "
-                "span:has-text('Already Applied')"
+                "div:has-text('You applied on'), "
+                "div:has-text('Applied on'), "
+                "span:has-text('Applied on'), "
+                "span:has-text('Already Applied'), "
+                "span:has-text('Applied')"
             )
             if already_el:
                 is_already_applied = True

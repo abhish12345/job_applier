@@ -380,19 +380,16 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             result["message"]     = "External ATS (Company site apply)"
             return result
 
-        # Find Native Apply button (must NOT be already applied)
-        apply_btn = None
-        for b in page.query_selector_all(
-            "button:not([disabled]), "
-            ".apply-button:not([disabled]), "
-            "[class*='apply-button']:not([disabled])"
-        ):
-            txt = b.inner_text().strip().lower()
-            if "applied" in txt:
-                continue
-            if "apply" in txt:
-                apply_btn = b
-                break
+        # Find Native Apply button (must strictly be a BUTTON element, never a container)
+        apply_btn = page.query_selector("button#apply-button:not([disabled]), button.apply-button:not([disabled])")
+        if not apply_btn:
+            for b in page.query_selector_all("button:not([disabled])"):
+                txt = b.inner_text().strip().lower()
+                if "applied" in txt or "save" in txt:
+                    continue
+                if "apply" in txt:
+                    apply_btn = b
+                    break
 
         if not apply_btn:
             result["message"] = "Apply button not found on page"
@@ -409,7 +406,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         # Check if 1-Click Success occurred immediately
         # (Naukri replaces the apply button with <span class="already-applied">Applied</span>)
-        for el in page.query_selector_all(".already-applied, [class*='already-applied'], span"):
+        for el in page.query_selector_all(".already-applied, [class*='already-applied']"):
             txt = el.inner_text().strip().lower()
             if txt in ("applied", "already applied"):
                 result["status"]  = "applied"
@@ -442,15 +439,17 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
         # Check if Screening Questionnaire or Chatbot opened
         chatbot = page.query_selector(
             ".chatbot_Drawer, .chatbot_content, .chatbot_MessageContainer, "
-            ".questContainer, form[name='chatbotForm'], [class*='apply-dialog'], "
-            "[class*='chatbot']:not(.nI-gNb-drawer), [class*='questionnaire']"
+            ".questContainer, form[name='chatbotForm'], [class*='apply-dialog']"
         )
 
+        chatbot_solved = False
         if chatbot:
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
             for turn in range(8):
                 drawer = page.query_selector(".chatbot_Drawer, .chatbot_content, .questContainer, form[name='chatbotForm']")
                 if not drawer or not drawer.is_visible():
+                    if turn > 0:
+                        chatbot_solved = True
                     break
 
                 # Check what question was asked by the chatbot
@@ -459,6 +458,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
                 # Check if completion message
                 if any(w in latest_q.lower() for w in ["successfully applied", "application sent", "applied successfully", "thank you for applying"]):
+                    chatbot_solved = True
                     break
 
                 # 1. Answer Radio options if present
@@ -536,6 +536,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         "div:has-text('Application sent')"
                     )
                 if confirmed:
+                    chatbot_solved = True
                     break
 
         # Final verification
@@ -552,18 +553,22 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             )
 
         # Check if an unclicked Apply button is still present
-        apply_btn_still_there = None
-        for b in page.query_selector_all("button:not([disabled]), .apply-button:not([disabled])"):
-            txt = b.inner_text().strip().lower()
-            if "applied" in txt:
-                continue
-            if "apply" in txt:
-                apply_btn_still_there = b
-                break
+        apply_btn_still_there = page.query_selector("button#apply-button:not([disabled]), button.apply-button:not([disabled])")
+        if not apply_btn_still_there:
+            for b in page.query_selector_all("button:not([disabled])"):
+                txt = b.inner_text().strip().lower()
+                if "applied" in txt or "save" in txt:
+                    continue
+                if "apply" in txt:
+                    apply_btn_still_there = b
+                    break
 
         if post_applied or success_msg:
             result["status"]  = "applied"
             result["message"] = "Successfully applied via Naukri"
+        elif chatbot_solved:
+            result["status"]  = "applied"
+            result["message"] = "Application submitted via screening chatbot"
         elif not apply_btn_still_there:
             result["status"]  = "applied"
             result["message"] = "Application submitted"

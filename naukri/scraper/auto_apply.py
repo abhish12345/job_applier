@@ -16,6 +16,8 @@ import sys
 import time
 import random
 import re
+import json
+from pathlib import Path
 import requests
 from playwright.sync_api import Page
 
@@ -26,6 +28,43 @@ EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 IGNORE_DOMAINS = {
     "naukri.com", "infoedge.com", "example.com", "company.com", "domain.com", "w3.org"
 }
+
+_SCREENING_RULES_CACHE = None
+
+
+def _get_screening_json_answer(question: str) -> str | None:
+    """Check screening_qa.json for any matching keyword rule (highest user priority)."""
+    global _SCREENING_RULES_CACHE
+    if _SCREENING_RULES_CACHE is None:
+        _SCREENING_RULES_CACHE = []
+        possible_paths = [
+            Path(__file__).resolve().parents[2] / "screening_qa.json",
+            Path.cwd() / "screening_qa.json",
+        ]
+        for p in possible_paths:
+            if p.is_file():
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        _SCREENING_RULES_CACHE = data.get("keyword_qa_rules", [])
+                        break
+                except Exception:
+                    pass
+
+    if not _SCREENING_RULES_CACHE:
+        return None
+
+    clean_q = question.strip().lower()
+    needs_number = any(w in clean_q for w in ["number", "digit", "in lpa", "in year", "in days"])
+
+    for rule in _SCREENING_RULES_CACHE:
+        keywords = rule.get("keywords", [])
+        if any(k in clean_q for k in keywords):
+            if needs_number and rule.get("numeric_answer"):
+                return str(rule["numeric_answer"])
+            return str(rule.get("answer", ""))
+
+    return None
 
 
 def extract_emails_from_text(text: str) -> list[str]:
@@ -52,6 +91,11 @@ def generate_ai_screening_answer(
     """
     clean_q = question.strip()
     q_lower = clean_q.lower()
+
+    # 0. Check external screening_qa.json rule engine (highest user priority)
+    json_ans = _get_screening_json_answer(clean_q)
+    if json_ans:
+        return json_ans
 
     # 1. Previous Interview / Application (must precede general application/experience checks)
     if any(k in q_lower for k in [
@@ -322,16 +366,26 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             }
 
             // Decide choice:
-            // 30 Days / Immediate / Yes
+            // 30 Days / Immediate / Yes / No
             let target = 'yes';
-            if (/notice/i.test(qText)) {
+            if (/previously|applied.*before|interviewed.*before|interviewed.*in|applied.*in|cooling|cool.*off|last.*6.*month/i.test(qText)) {
+                target = 'no';
+            } else if (/bond|service.*agreement/i.test(qText)) {
+                target = 'no';
+            } else if (/notice/i.test(qText)) {
                 target = '30';
             }
 
             let chosen = null;
             for (const r of group) {
                 const lbl = (r.closest('label') || r.parentElement)?.innerText.toLowerCase() || '';
-                if (lbl.includes(target) || (target === '30' && (lbl.includes('30') || lbl.includes('1 month') || lbl.includes('immediate') || lbl.includes('15')))) {
+                if (target === 'no' && (lbl.includes('no') || lbl.includes('never') || lbl.includes('not applied') || lbl.includes('first time'))) {
+                    chosen = r;
+                    break;
+                } else if (target === '30' && (lbl.includes('30') || lbl.includes('1 month') || lbl.includes('immediate') || lbl.includes('15'))) {
+                    chosen = r;
+                    break;
+                } else if (target === 'yes' && lbl.includes('yes')) {
                     chosen = r;
                     break;
                 }
@@ -536,7 +590,12 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 radios = page.query_selector_all(".chatbot_Drawer .ssrc__label, .chatbot_Drawer label, .questContainer input[type='radio']")
                 if radios:
                     chosen = None
-                    if any(w in latest_q.lower() for w in ["notice", "days", "joining"]):
+                    q_bot_lower = latest_q.lower()
+                    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond", "service agreement"]):
+                        chosen = page.query_selector(
+                            ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No')"
+                        )
+                    elif any(w in q_bot_lower for w in ["notice", "days", "joining"]):
                         chosen = page.query_selector(
                             ".chatbot_Drawer .ssrc__label:has-text('30'), .chatbot_Drawer label:has-text('30'), "
                             ".chatbot_Drawer .ssrc__label:has-text('1 Month'), .chatbot_Drawer label:has-text('1 Month'), "

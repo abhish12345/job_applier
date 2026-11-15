@@ -25,6 +25,8 @@ Key Features:
 import sys
 import time
 import random
+import json
+from pathlib import Path
 import requests
 from playwright.sync_api import Page
 
@@ -32,6 +34,43 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+_SCREENING_RULES_CACHE = None
+
+
+def _get_screening_json_answer(question: str) -> str | None:
+    """Check screening_qa.json for any matching keyword rule (highest user priority)."""
+    global _SCREENING_RULES_CACHE
+    if _SCREENING_RULES_CACHE is None:
+        _SCREENING_RULES_CACHE = []
+        possible_paths = [
+            Path(__file__).resolve().parents[2] / "screening_qa.json",
+            Path.cwd() / "screening_qa.json",
+        ]
+        for p in possible_paths:
+            if p.is_file():
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        _SCREENING_RULES_CACHE = data.get("keyword_qa_rules", [])
+                        break
+                except Exception:
+                    pass
+
+    if not _SCREENING_RULES_CACHE:
+        return None
+
+    clean_q = question.strip().lower()
+    needs_number = any(w in clean_q for w in ["number", "digit", "in lpa", "in year", "in days"])
+
+    for rule in _SCREENING_RULES_CACHE:
+        keywords = rule.get("keywords", [])
+        if any(k in clean_q for k in keywords):
+            if needs_number and rule.get("numeric_answer"):
+                return str(rule["numeric_answer"])
+            return str(rule.get("answer", ""))
+
+    return None
 
 
 def _js_click_el(page: Page, element) -> None:
@@ -121,6 +160,11 @@ def _generate_ai_screening_answer(
     """
     clean_q = question.strip()
     q_lower = clean_q.lower()
+
+    # 0. Check external screening_qa.json rule engine (highest user priority)
+    json_ans = _get_screening_json_answer(clean_q)
+    if json_ans:
+        return json_ans
 
     # 1. Previous Interview / Application (must precede general application/experience checks)
     if any(k in q_lower for k in [

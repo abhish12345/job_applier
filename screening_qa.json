@@ -1,0 +1,454 @@
+{
+  "_description": "Comprehensive Screening Q&A Configuration for Job Portals (Naukri, Wellfound, LinkedIn). Modify any answers to suit your personal preferences.",
+  "candidate_profile": {
+    "name": "Abhishek Kumar",
+    "role": "AI/ML Engineer",
+    "total_experience": "2.5+ years",
+    "relevant_experience": "2 years",
+    "current_ctc": "5.19 LPA",
+    "expected_ctc": "8.50 LPA",
+    "notice_period": "30 days",
+    "current_location": "Noida, UP",
+    "preferred_locations": "Noida, Delhi NCR, Bangalore, Hyderabad, Remote",
+    "highest_qualification": "B.Tech in Electronics & Communication",
+    "graduation_year": "2022",
+    "offers_in_hand": "1",
+    "serving_notice": true,
+    "key_skills": "Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB"
+  },
+  "keyword_qa_rules": [
+    {
+      "category": "Company History & Previous Interviews",
+      "keywords": [
+        "previously applied",
+        "applied previously",
+        "interviewed by",
+        "interviewed before",
+        "attended interview",
+        "appeared for interview",
+        "applied before",
+        "interviewed previously",
+        "applied in",
+        "interviewed in",
+        "cooling period",
+        "cool off",
+        "last 6 months"
+      ],
+      "answer": "No, I have not previously applied or interviewed with the company."
+    },
+    {
+      "category": "Walk-in & In-Person Drives",
+      "keywords": [
+        "walk-in",
+        "walkin",
+        "walk in",
+        "drive",
+        "in-person",
+        "in person",
+        "f2f",
+        "face to face",
+        "ready to attend",
+        "attend interview in person"
+      ],
+      "answer": "Yes, ready and available to attend the walk-in drive in person."
+    },
+    {
+      "category": "Notice Period & Availability",
+      "keywords": [
+        "serving notice",
+        "currently serving",
+        "on notice",
+        "serving period"
+      ],
+      "answer": "Currently serving notice period, available to join in 30 days."
+    },
+    {
+      "category": "Notice Period Duration",
+      "keywords": [
+        "notice period",
+        "notice",
+        "how soon",
+        "joining period",
+        "start date",
+        "availability to join",
+        "how many days to join"
+      ],
+      "numeric_answer": "30",
+      "answer": "30 days"
+    },
+    {
+      "category": "Notice Buyout",
+      "keywords": [
+        "buyout",
+        "buy out",
+        "notice buyout"
+      ],
+      "answer": "Yes, open to notice buyout if supported by the hiring company."
+    },
+    {
+      "category": "Relevant Experience",
+      "keywords": [
+        "relevant exp",
+        "relevant experience",
+        "experience in ai",
+        "experience in ml",
+        "experience in machine learning",
+        "experience in python"
+      ],
+      "numeric_answer": "2",
+      "answer": "2 years"
+    },
+    {
+      "category": "Total Experience",
+      "keywords": [
+        "total experience",
+        "total exp",
+        "overall experience",
+        "overall exp",
+        "years of experience",
+        "year of experience",
+        "how much year",
+        "how many year",
+        "how much exp",
+        "how many exp",
+        "how much experience",
+        "work experience",
+        "experience do you have"
+      ],
+      "numeric_answer": "2.5",
+      "answer": "2.5+ years"
+    },
+    {
+      "category": "Expected CTC",
+      "keywords": [
+        "expected ctc",
+        "desired ctc",
+        "expected salary",
+        "desired salary",
+        "expected package",
+        "expectation"
+      ],
+      "numeric_answer": "8.50",
+      "answer": "8.50 LPA"
+    },
+    {
+      "category": "Current CTC",
+      "keywords": [
+        "current ctc",
+        "present ctc",
+        "current salary",
+        "present salary",
+        "current package",
+        "fixed ctc",
+        "base salary"
+      ],
+      "numeric_answer": "5.19",
+      "answer": "5.19 LPA"
+    },
+    {
+      "category": "Variable CTC / Bonus",
+      "keywords": [
+        "variable",
+        "bonus",
+        "incentive",
+        "annual bonus"
+      ],
+      "numeric_answer": "0",
+      "answer": "0 LPA"
+    },
+    {
+      "category": "CTC Negotiability",
+      "keywords": [
+        "negotiable",
+        "ctc negotiable",
+        "salary negotiable"
+      ],
+      "answer": "Yes, negotiable based on the role and growth opportunities."
+    },
+    {
+      "category": "Offers in Hand",
+      "keywords": [
+        "offer in hand",
+        "competing offer",
+        "any offer",
+        "offers in hand",
+        "have any offer"
+      ],
+      "numeric_answer": "1",
+      "answer": "1 offer in hand"
+    },
+    {
+      "category": "Relocation",
+      "keywords": [
+        "relocate",
+        "relocation",
+        "willing to move",
+        "open to relocate",
+        "relocating"
+      ],
+      "answer": "Yes, willing to relocate."
+    },
+    {
+      "category": "Work from Office / Hybrid",
+      "keywords": [
+        "work from office",
+        "wfo",
+        "hybrid",
+        "onsite",
+        "on-site",
+        "office",
+        "work in office",
+        "in-office"
+      ],
+      "answer": "Yes, comfortable working from office / hybrid mode."
+    },
+    {
+      "category": "Shift Flexibility",
+      "keywords": [
+        "shift",
+        "rotational",
+        "night shift",
+        "uk shift",
+        "us shift",
+        "flexible shift"
+      ],
+      "answer": "Yes, comfortable working in flexible shifts."
+    },
+    {
+      "category": "Weekend Support & On-Call",
+      "keywords": [
+        "weekend",
+        "on-call",
+        "production support",
+        "on call"
+      ],
+      "answer": "Yes, available for scheduled production on-call support."
+    },
+    {
+      "category": "Background Verification & Legal",
+      "keywords": [
+        "background check",
+        "background verification",
+        "bgv",
+        "criminal record",
+        "felony"
+      ],
+      "answer": "Clean legal record, fully open to background verification."
+    },
+    {
+      "category": "Work Authorization",
+      "keywords": [
+        "work authorization",
+        "authorized to work",
+        "legal right to work",
+        "citizenship",
+        "citizen of india"
+      ],
+      "answer": "Yes, authorized to work in India."
+    },
+    {
+      "category": "Passport & Travel",
+      "keywords": [
+        "passport",
+        "valid passport",
+        "willing to travel",
+        "travel for work"
+      ],
+      "answer": "Yes, have a valid passport and willing to travel for business needs."
+    },
+    {
+      "category": "Service Agreement / Bond",
+      "keywords": [
+        "service agreement",
+        "bond",
+        "employment bond",
+        "contract bond"
+      ],
+      "answer": "No, not open to service agreement bonds."
+    },
+    {
+      "category": "Documents & Relieving Letter",
+      "keywords": [
+        "documents",
+        "relieving letter",
+        "experience letter",
+        "payslips",
+        "form 16",
+        "resignation acceptance"
+      ],
+      "answer": "Yes, all employment and educational documents are available."
+    },
+    {
+      "category": "Educational Qualification",
+      "keywords": [
+        "qualification",
+        "degree",
+        "education",
+        "highest study",
+        "college",
+        "university",
+        "bachelor",
+        "graduation"
+      ],
+      "answer": "B.Tech in Electronics & Communication"
+    },
+    {
+      "category": "Graduation Year & Backlogs",
+      "keywords": [
+        "graduation year",
+        "passing year",
+        "year of passing",
+        "batch",
+        "backlog",
+        "active backlogs"
+      ],
+      "answer": "Graduated in 2022 with no active backlogs."
+    },
+    {
+      "category": "Current Location",
+      "keywords": [
+        "current location",
+        "where are you located",
+        "based in",
+        "city",
+        "residence",
+        "staying in",
+        "current city"
+      ],
+      "answer": "Noida, UP"
+    },
+    {
+      "category": "Preferred Location",
+      "keywords": [
+        "preferred location",
+        "desired location",
+        "preferred city"
+      ],
+      "answer": "Noida / Delhi NCR / Bangalore / Hyderabad / Remote"
+    },
+    {
+      "category": "Databricks & PySpark",
+      "keywords": [
+        "databricks",
+        "pyspark",
+        "spark",
+        "delta lake"
+      ],
+      "answer": "Yes, extensive hands-on experience building and deploying data and ML pipelines in Databricks."
+    },
+    {
+      "category": "Generative AI, LLMs & RAG",
+      "keywords": [
+        "genai",
+        "generative ai",
+        "llm",
+        "rag",
+        "langchain",
+        "llamaindex",
+        "vector database",
+        "prompt engineering"
+      ],
+      "answer": "Yes, built and deployed end-to-end GenAI solutions, LLM agents, and RAG pipelines using LangChain and FastAPI."
+    },
+    {
+      "category": "MLOps, Docker & CI/CD",
+      "keywords": [
+        "mlops",
+        "docker",
+        "kubernetes",
+        "ci/cd",
+        "model deployment",
+        "fastapi",
+        "container"
+      ],
+      "answer": "Yes, experienced in containerizing and deploying scalable ML models with Docker, FastAPI, and CI/CD."
+    },
+    {
+      "category": "Computer Vision",
+      "keywords": [
+        "computer vision",
+        "opencv",
+        "yolo",
+        "object detection",
+        "image processing"
+      ],
+      "answer": "Yes, experienced in building and deploying Computer Vision models using PyTorch, OpenCV, and YOLO."
+    },
+    {
+      "category": "Deep Learning & PyTorch",
+      "keywords": [
+        "pytorch",
+        "tensorflow",
+        "deep learning",
+        "nlp",
+        "transformers",
+        "huggingface"
+      ],
+      "answer": "Yes, extensive hands-on experience with Python, PyTorch, and deep learning architectures."
+    },
+    {
+      "category": "Cloud & Infrastructure",
+      "keywords": [
+        "aws",
+        "azure",
+        "cloud",
+        "gcp"
+      ],
+      "answer": "Yes, hands-on experience deploying containerized applications and pipelines on AWS & Azure."
+    },
+    {
+      "category": "Certifications",
+      "keywords": [
+        "certif",
+        "course",
+        "training",
+        "accreditation"
+      ],
+      "answer": "Certified in Machine Learning, Deep Learning, and Generative AI pipelines."
+    },
+    {
+      "category": "Why Join / Career Interest",
+      "keywords": [
+        "why join",
+        "why this company",
+        "why work here",
+        "why are you interested",
+        "fit for role"
+      ],
+      "answer": "Passionate about deploying scalable ML/AI models and eager to contribute hands-on expertise to high-impact projects."
+    },
+    {
+      "category": "Reason for Job Change",
+      "keywords": [
+        "reason for change",
+        "why change",
+        "why leaving",
+        "job change"
+      ],
+      "answer": "Seeking growth opportunities to build and scale production-grade ML, GenAI, and LLM applications."
+    },
+    {
+      "category": "Project Description / Overview",
+      "keywords": [
+        "project",
+        "describe your project",
+        "recent project",
+        "key project",
+        "achievement"
+      ],
+      "answer": "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI."
+    },
+    {
+      "category": "Skill Ratings",
+      "keywords": [
+        "rate yourself",
+        "rate your python",
+        "rate your ml",
+        "rating out of 10",
+        "skill rating"
+      ],
+      "numeric_answer": "8",
+      "answer": "8 out of 10"
+    }
+  ]
+}

@@ -22,9 +22,9 @@ from pathlib import Path
 
 # Ensure UTF-8 output to prevent Windows cp1252 charmap encoding errors
 if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
 # ── Path setup (resolve shared modules) ─────────────────────────
 ROOT = Path(__file__).resolve().parent.parent

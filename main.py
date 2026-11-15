@@ -195,65 +195,64 @@ def run_pipeline():
     print(f"[Pipeline] 🎯 {len(verified_emails)} verified emails ready to send")
 
     # ─────────────────────────────────────────────────────────
-    # STEP 6: Generate AI Emails via Ollama
+    # STEP 6: Interleaved AI Email Generation & SMTP Dispatch
     # ─────────────────────────────────────────────────────────
-    print_step(6, f"GENERATE EMAILS WITH OLLAMA ({Config.OLLAMA_MODEL.upper()})")
-
-    email_queue = []
-    for i, record in enumerate(verified_emails, 1):
-        print(f"\n[Ollama] [{i}/{len(verified_emails)}] Generating email for: {record['email']}")
-
-        post_text = record.get("post_text", "AI/ML job opportunity")
-        company = record.get("company", "")
-
-        body = generate_email_body(post_text, company)
-        subject = generate_subject_line(post_text, company)
-
-        email_queue.append({
-            "email": record["email"],
-            "subject": subject,
-            "body": body,
-            "post_url": record.get("post_url", ""),
-            "company": company,
-        })
-
-        # Brief delay between Ollama calls
-        if i < len(verified_emails):
-            time.sleep(2)
-
-    # ─────────────────────────────────────────────────────────
-    # STEP 7: Send Emails via SMTP
-    # ─────────────────────────────────────────────────────────
-    print_step(7, "SEND EMAILS VIA SMTP")
+    print_step(6, f"AI EMAIL GENERATION & DISPATCH ({Config.OLLAMA_MODEL.upper()})")
 
     mailer = SMTPHandler()
-
-    # Test connection first
     if not mailer.test_connection():
         print("[Pipeline] ❌ SMTP connection failed. Check your .env SMTP settings.")
         db.close()
         return
 
-    results = mailer.send_batch(email_queue)
+    results = []
+    total_verified = len(verified_emails)
 
-    # ─────────────────────────────────────────────────────────
-    # STEP 8: Log Results to MongoDB
-    # ─────────────────────────────────────────────────────────
-    print_step(8, "LOG RESULTS TO MONGODB")
+    for i, record in enumerate(verified_emails, 1):
+        target_email = record["email"]
+        company = record.get("company", "")
+        post_text = record.get("post_text", "AI/ML job opportunity")
+        post_url = record.get("post_url", "")
 
-    for result in results:
-        if result["status"] == "sent":
-            # Find matching email queue item for body/subject
-            matched = next((e for e in email_queue if e["email"] == result["email"]), {})
+        print(f"\n[Pipeline] [{i}/{total_verified}] Composing email for: {target_email} ({company or 'Direct Recruiter'})...")
+
+        gen_start = time.time()
+        body = generate_email_body(post_text, company)
+        subject = generate_subject_line(post_text, company)
+        gen_duration = time.time() - gen_start
+
+        # Dispatch immediately
+        result = mailer.send_email(
+            to_email=target_email,
+            subject=subject,
+            body=body,
+            attachment_path=Config.RESUME_PATH,
+            company_name=company,
+        )
+        results.append(result)
+
+        if result.get("status") == "sent":
             db.log_sent_email(
-                email=result["email"],
-                subject=matched.get("subject", ""),
-                body=matched.get("body", ""),
-                post_url=result.get("post_url", ""),
-                company=result.get("company", ""),
+                email=target_email,
+                subject=subject,
+                body=body,
+                post_url=post_url,
+                company=company,
             )
-        elif result["status"] == "failed":
-            db.update_email_status(result["email"], "bounced")
+            print(f"[Pipeline] ✅ Sent & logged to MongoDB ({sum(1 for r in results if r.get('status') == 'sent')}/{total_verified})")
+        else:
+            db.update_email_status(target_email, "bounced")
+            print(f"[Pipeline] ❌ Send failed: {result.get('error')}")
+
+        # Intelligent Pacing Delay:
+        # Subtract generation time from configured delay to maintain smooth human pacing without wasted idle time
+        if i < total_verified:
+            base_delay = Config.DELAY_BETWEEN_EMAILS
+            remaining_delay = max(5.0, base_delay - gen_duration)
+            jitter = random.uniform(-2.0, 4.0)
+            final_delay = max(5.0, remaining_delay + jitter)
+            print(f"[Pipeline] ⏳ Pacing delay: {final_delay:.1f}s before next email...")
+            time.sleep(final_delay)
 
     # ─────────────────────────────────────────────────────────
     # FINAL SUMMARY

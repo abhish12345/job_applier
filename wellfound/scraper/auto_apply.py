@@ -391,9 +391,11 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
     """
     Auto-detect and fill screening questions inside Wellfound apply modal:
     - Textareas: pitch / intro note / 'why us' note
-    - Text inputs: Phone, LinkedIn, GitHub, Portfolio, Salary, Experience, etc.
-    - Radio buttons: Work auth (Yes), Visa sponsorship (No), Relocation (Yes), etc.
-    - Checkboxes: Consent / terms / confirmation
+    - React-Select Dropdowns: State, clearance, export compliance, pronouns, etc.
+    - Native Select Dropdowns
+    - Text / Tel / URL / Number inputs: Phone, Name, Address, City, Zip, LinkedIn, Salary, Experience, AI description
+    - Radio buttons: Hybrid (Yes), Work auth (Yes), Visa sponsorship (No), Ex-employee (No), Relocation (Yes)
+    - Checkboxes: Multi-option (None selected), Consent / terms
     """
     return modal.evaluate("""(m, c) => {
         const logs = [];
@@ -407,43 +409,117 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
+        function getLabel(el) {
+            if (el.id) {
+                const l = m.querySelector(`label[for="${CSS.escape ? CSS.escape(el.id) : el.id}"]`);
+                if (l) return l.innerText.trim();
+            }
+            const aria = el.getAttribute('aria-labelledby');
+            if (aria) {
+                const l = document.getElementById(aria);
+                if (l) return l.innerText.trim();
+            }
+            const parentLabel = el.closest('label');
+            if (parentLabel) {
+                const clone = parentLabel.cloneNode(true);
+                for (const sub of clone.querySelectorAll('input, select, textarea, button, .select__control')) sub.remove();
+                const text = clone.innerText.trim();
+                if (text) return text.split('\\n')[0].trim();
+            }
+            let curr = el.parentElement;
+            for (let i = 0; i < 5 && curr && curr !== m; i++) {
+                const header = curr.querySelector('label, [class*="label"], [class*="title"], [class*="header"], legend, h3, h4, p, [class*="font-medium"]');
+                if (header) {
+                    const clone = header.cloneNode(true);
+                    for (const sub of clone.querySelectorAll('input, select, textarea, button, .select__control')) sub.remove();
+                    const text = clone.innerText.trim();
+                    if (text && text.length > 1 && !/^(yes|no)$/i.test(text)) {
+                        return text.split('\\n')[0].trim();
+                    }
+                }
+                curr = curr.parentElement;
+            }
+            return (el.name || el.placeholder || '').trim();
+        }
+
         // 1. Textareas (intro note / cover letter / 'why this company')
         const textareas = m.querySelectorAll('textarea');
         for (const ta of textareas) {
             if (!ta.value.trim() && !ta.disabled) {
-                const taCtx = `${ta.name || ''} ${ta.placeholder || ''} ${ta.id || ''}`.toLowerCase();
+                const label = getLabel(ta);
+                const taCtx = `${label} ${ta.name || ''} ${ta.placeholder || ''} ${ta.id || ''}`.toLowerCase();
                 if (/why|reason|interest/i.test(taCtx)) {
                     setVal(ta, c.why_company || `Passionate about deploying scalable ML/AI models with hands-on expertise in ${c.role || 'AI/ML'}.`);
-                    logs.push(`Filled textarea [why us]`);
+                    logs.push(`Filled textarea [${label.substring(0, 30) || 'why us'}]`);
                 } else if (/project|achievement|describe/i.test(taCtx)) {
                     setVal(ta, c.project_desc || 'Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.');
-                    logs.push(`Filled textarea [project]`);
+                    logs.push(`Filled textarea [${label.substring(0, 30) || 'project'}]`);
                 } else {
                     setVal(ta, c.intro_note || `I am an ${c.role} with hands-on experience building ML pipelines and deploying scalable models. Excited to contribute to this team.`);
-                    logs.push(`Filled textarea [${ta.name || 'note'}]`);
+                    logs.push(`Filled textarea [${label.substring(0, 30) || ta.name || 'note'}]`);
                 }
             }
         }
 
-        // 2. Text / Tel / URL Inputs
-        const textInputs = m.querySelectorAll('input[type="text"], input[type="tel"], input[type="url"], input:not([type])');
-        for (const inp of textInputs) {
-            if (inp.disabled || inp.value.trim()) continue;
+        // 2. React-Select Dropdowns (State, clearance, export laws, pronouns, etc.)
+        const controls = m.querySelectorAll('.select__control');
+        for (const ctrl of controls) {
+            const label = getLabel(ctrl);
+            ctrl.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}));
+            ctrl.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, cancelable: true}));
+            ctrl.click();
 
-            // Gather context from label, placeholder, name
-            let label = '';
-            let p = inp.parentElement;
-            for (let i = 0; i < 4 && p && p !== m; i++) {
-                const lbl = p.querySelector('label, [class*="label"], [class*="title"], [class*="question"]');
-                if (lbl && lbl !== inp && !lbl.querySelector('input')) {
-                    label = lbl.innerText.toLowerCase();
+            const options = Array.from(document.querySelectorAll('.select__option, [class*="-option"]'));
+            if (options.length > 0) {
+                let chosen = null;
+                const lbl = label.toLowerCase();
+                for (const opt of options) {
+                    const ot = opt.innerText.trim().toLowerCase();
+                    if (/clearance/i.test(lbl) && /no\b|none\b|never/i.test(ot)) { chosen = opt; break; }
+                    if (/level/i.test(lbl) && /none\b|n[/]a|not/i.test(ot)) { chosen = opt; break; }
+                    if (/export/i.test(lbl) && /non.*us|other|foreign|none/i.test(ot)) { chosen = opt; break; }
+                    if (/state/i.test(lbl) && /virginia|dc|ny|california|other/i.test(ot)) { chosen = opt; break; }
+                    if (/pronoun/i.test(lbl) && /other|not.*listed|he|they/i.test(ot)) { chosen = opt; break; }
+                }
+                if (!chosen) chosen = options[0];
+                chosen.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}));
+                chosen.click();
+                logs.push(`Selected dropdown option '${chosen.innerText.trim()}' for [${label.substring(0, 30)}]`);
+            }
+        }
+
+        // 3. Native Select Dropdowns (Greenhouse / Lever custom questions)
+        for (const sel of m.querySelectorAll('select:not([disabled])')) {
+            if (sel.value && sel.selectedIndex > 0) continue;
+            let chosenIndex = -1;
+            for (let i = 1; i < sel.options.length; i++) {
+                const optText = (sel.options[i].text || '').toLowerCase();
+                const optVal = (sel.options[i].value || '').toLowerCase();
+                if (/yes|authorized|india|remote|full time|bachelor|master|engineering|none|other/i.test(optText + ' ' + optVal)) {
+                    chosenIndex = i;
                     break;
                 }
-                p = p.parentElement;
             }
+            if (chosenIndex === -1 && sel.options.length > 1) {
+                chosenIndex = 1;
+            }
+            if (chosenIndex > 0) {
+                sel.selectedIndex = chosenIndex;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                logs.push(`Selected option '${sel.options[chosenIndex].text.trim()}' for dropdown [${sel.name || 'select'}]`);
+            }
+        }
+
+        // 4. Text / Tel / URL / Number Inputs
+        const textInputs = m.querySelectorAll('input[type="text"], input[type="tel"], input[type="url"], input[type="number"], input:not([type])');
+        for (const inp of textInputs) {
+            if (inp.disabled || inp.value.trim()) continue;
+            if (inp.closest('.select__control')) continue;
+
+            const label = getLabel(inp);
             const name = (inp.name || '').toLowerCase();
             const placeholder = (inp.placeholder || '').toLowerCase();
-            const ctx = `${label} ${name} ${placeholder}`;
+            const ctx = `${label} ${name} ${placeholder}`.toLowerCase();
 
             if (/first.*name|given.*name/i.test(ctx)) {
                 const fname = c.first_name || (c.name ? c.name.split(' ')[0] : 'Abhishek');
@@ -454,7 +530,7 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 const lname = c.last_name || (parts.length > 1 ? parts[parts.length - 1] : 'Kumar');
                 setVal(inp, lname);
                 logs.push(`Filled last name: ${lname}`);
-            } else if (/full.*name|candidate.*name|^name$/i.test(ctx) || (ctx.includes('name') && !ctx.includes('company') && !ctx.includes('user') && !ctx.includes('skill') && !ctx.includes('college'))) {
+            } else if (/full.*legal.*name|full.*name|^name$/i.test(ctx) || (ctx.includes('name') && !ctx.includes('company') && !ctx.includes('user') && !ctx.includes('skill') && !ctx.includes('college'))) {
                 setVal(inp, c.name || 'Abhishek Kumar');
                 logs.push(`Filled full name: ${c.name || 'Abhishek Kumar'}`);
             } else if (/email|e-mail|mail/i.test(ctx)) {
@@ -463,6 +539,15 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/phone|mobile|tel|contact/i.test(ctx)) {
                 setVal(inp, c.mobile);
                 logs.push(`Filled phone: ${c.mobile}`);
+            } else if (/street|address/i.test(ctx)) {
+                setVal(inp, c.street || 'Sector 62');
+                logs.push(`Filled street address: ${c.street || 'Sector 62'}`);
+            } else if (/city/i.test(ctx)) {
+                setVal(inp, c.city || 'Noida');
+                logs.push(`Filled city: ${c.city || 'Noida'}`);
+            } else if (/zip|postal/i.test(ctx)) {
+                setVal(inp, c.zip || '201309');
+                logs.push(`Filled zip: ${c.zip || '201309'}`);
             } else if (/linkedin/i.test(ctx)) {
                 setVal(inp, c.linkedin);
                 logs.push(`Filled linkedin: ${c.linkedin}`);
@@ -473,27 +558,30 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 setVal(inp, c.portfolio || c.linkedin || c.github);
                 logs.push(`Filled portfolio: ${c.portfolio || c.linkedin}`);
             } else if (/current.*(ctc|salary|comp|package)|present.*(ctc|salary)/i.test(ctx)) {
-                setVal(inp, c.current_ctc || '5.19 LPA');
+                setVal(inp, inp.type === 'number' ? '519000' : (c.current_ctc || '5.19 LPA'));
                 logs.push(`Filled current CTC: ${c.current_ctc || '5.19 LPA'}`);
             } else if (/expected.*(ctc|salary|comp|package)|desired.*(ctc|salary)|fixed.*(ctc|salary)/i.test(ctx)) {
-                setVal(inp, c.expected_ctc || '8.50 LPA');
+                setVal(inp, inp.type === 'number' ? '850000' : (c.expected_ctc || '8.50 LPA'));
                 logs.push(`Filled expected CTC: ${c.expected_ctc || '8.50 LPA'}`);
-            } else if (/ctc|salary|compensation/i.test(ctx)) {
-                setVal(inp, c.expected_ctc || '8.50 LPA');
+            } else if (/ctc|salary|compensation|expect/i.test(ctx)) {
+                setVal(inp, inp.type === 'number' ? '850000' : (c.expected_ctc || '8.50 LPA'));
                 logs.push(`Filled salary: ${c.expected_ctc || '8.50 LPA'}`);
             } else if (/notice|how.*soon|join|start.*date|availability/i.test(ctx)) {
-                setVal(inp, c.notice_period || '30 days');
+                setVal(inp, inp.type === 'number' ? '30' : (c.notice_period || '30 days'));
                 logs.push(`Filled notice period: ${c.notice_period || '30 days'}`);
             } else if (/relevant.*(exp|year)/i.test(ctx)) {
-                setVal(inp, c.relevant_exp || '2 years');
+                setVal(inp, inp.type === 'number' ? '2' : (c.relevant_exp || '2 years'));
                 logs.push(`Filled relevant experience: ${c.relevant_exp || '2 years'}`);
-            } else if (/year|total.*exp|experience/i.test(ctx)) {
-                setVal(inp, c.exp || '2.5 years');
+            } else if (/year.*(exp|experience)|total.*exp|how.*many.*year/i.test(ctx)) {
+                setVal(inp, inp.type === 'number' ? '2.5' : (c.exp || '2.5 years'));
                 logs.push(`Filled total experience: ${c.exp || '2.5 years'}`);
+            } else if (/how.*are.*you.*using.*ai|ai.*in.*your.*current.*role/i.test(ctx)) {
+                setVal(inp, c.ai_desc || 'Building end-to-end LLM applications, RAG pipelines with LangChain and FastAPI, and fine-tuning PyTorch models.');
+                logs.push(`Filled AI experience for [${label.substring(0, 30)}]`);
             } else if (/qualification|degree|education|college|university|highest.*study|graduat/i.test(ctx)) {
                 setVal(inp, c.highest_qualification || 'B.Tech in Electronics & Communication');
                 logs.push(`Filled qualification: ${c.highest_qualification}`);
-            } else if (/current.*location|city|where.*located|based in|residence/i.test(ctx)) {
+            } else if (/current.*location|where.*located|based in|residence/i.test(ctx)) {
                 setVal(inp, c.current_location || 'Noida, UP');
                 logs.push(`Filled location: ${c.current_location || 'Noida, UP'}`);
             } else if (/offer.*hand|any.*offer|competing.*offer|other.*offer/i.test(ctx)) {
@@ -518,12 +606,13 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 setVal(inp, 'Yes');
                 logs.push(`Filled PF status: Yes`);
             } else {
-                setVal(inp, 'Yes');
-                logs.push(`Filled default 'Yes' for [${label || name}]`);
+                if (inp.type === 'number') setVal(inp, '2');
+                else setVal(inp, 'Yes');
+                logs.push(`Filled default '${inp.type === 'number' ? '2' : 'Yes'}' for [${label.substring(0, 30) || name}]`);
             }
         }
 
-        // 3. Radio Groups (screening questions)
+        // 5. Radio Groups (screening questions)
         const radioGroups = {};
         for (const r of m.querySelectorAll('input[type="radio"]')) {
             if (!radioGroups[r.name]) radioGroups[r.name] = [];
@@ -534,38 +623,30 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             if (group.some(r => r.checked)) continue;
             if (group[0].disabled) continue;
 
-            // Find question text
-            let qText = '';
-            let p = group[0].parentElement;
-            for (let i = 0; i < 4 && p && p !== m; i++) {
-                const heading = p.querySelector('label, [class*="label"], [class*="title"], [class*="question"]');
-                if (heading && !heading.querySelector('input[type="radio"]')) {
-                    qText = heading.innerText.toLowerCase();
-                    break;
-                }
-                p = p.parentElement;
-            }
-
-            // Decide choice:
-            // "Do you require sponsorship?" / "ex-employee?" -> choose 'no'
-            // "Are you authorized to work?" / "having PF?" / "willing to relocate?" -> choose 'yes'
+            // Full text of radio container has the real question
+            const fullText = ((group[0].closest('label') || group[0].parentElement?.parentElement)?.innerText || '').toLowerCase();
             let target = 'yes';
-            if (/require.*sponsor|need.*sponsor|visa.*sponsor/i.test(qText)) {
+            if (/require.*sponsor|need.*sponsor|visa.*sponsor/i.test(fullText)) {
                 target = 'no';
-            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(qText)) {
+            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(fullText)) {
                 target = 'no';
-            } else if (/previously|applied.*before|interviewed.*before|interviewed.*in|applied.*in|cooling|cool.*off|last.*6.*month/i.test(qText)) {
+            } else if (/previously|applied.*before|interviewed.*before|interviewed.*in|applied.*in|cooling|cool.*off|last.*6.*month/i.test(fullText)) {
                 target = 'no';
-            } else if (/bond|service.*agreement/i.test(qText)) {
+            } else if (/bond|service.*agreement/i.test(fullText)) {
                 target = 'no';
-            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(qText)) {
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(fullText)) {
                 target = 'yes';
             }
 
             let chosen = null;
             for (const r of group) {
-                const lbl = (r.closest('label') || r.parentElement)?.innerText.toLowerCase() || '';
-                if (lbl.includes(target)) {
+                const optLabel = ((r.closest('label') || r.parentElement)?.innerText || '').toLowerCase();
+                const val = (r.value || '').toLowerCase();
+                if (target === 'no' && (optLabel.includes('no') || val === 'false' || val === '0')) {
+                    chosen = r;
+                    break;
+                }
+                if (target === 'yes' && (optLabel.includes('yes') || val === 'true' || val === '1')) {
                     chosen = r;
                     break;
                 }
@@ -578,39 +659,28 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } catch (e) {}
             chosen.checked = true;
             chosen.dispatchEvent(new Event('change', { bubbles: true }));
-            logs.push(`Selected radio '${target}' for [${qText.substring(0, 35)}...]`);
+            logs.push(`Selected radio '${target}' for [${fullText.split('\\n')[0].substring(0, 40)}...]`);
         }
 
-        // 4. Checkboxes (consent, terms)
-        for (const cb of m.querySelectorAll('input[type="checkbox"]:not(:checked):not(:disabled)')) {
-            try {
-                const clickTarget = cb.closest('label') || cb;
-                clickTarget.click();
-            } catch (e) {}
-            cb.checked = true;
-            cb.dispatchEvent(new Event('change', { bubbles: true }));
-            logs.push(`Checked checkbox [${cb.name || 'consent'}]`);
-        }
-
-        // 5. Select Dropdowns (Greenhouse / Lever custom questions)
-        for (const sel of m.querySelectorAll('select:not([disabled])')) {
-            if (sel.value && sel.selectedIndex > 0) continue;
-            let chosenIndex = -1;
-            for (let i = 1; i < sel.options.length; i++) {
-                const optText = (sel.options[i].text || '').toLowerCase();
-                const optVal = (sel.options[i].value || '').toLowerCase();
-                if (/yes|authorized|india|remote|full time|bachelor|master|engineering/i.test(optText + ' ' + optVal)) {
-                    chosenIndex = i;
-                    break;
-                }
-            }
-            if (chosenIndex === -1 && sel.options.length > 1) {
-                chosenIndex = 1;
-            }
-            if (chosenIndex > 0) {
-                sel.selectedIndex = chosenIndex;
-                sel.dispatchEvent(new Event('change', { bubbles: true }));
-                logs.push(`Selected option '${sel.options[chosenIndex].text.trim()}' for dropdown [${sel.name || 'select'}]`);
+        // 6. Checkboxes (Consent / Polygraph None)
+        const checkedBoxes = new Set();
+        for (const cb of m.querySelectorAll('input[type="checkbox"]:not(:disabled)')) {
+            if (checkedBoxes.has(cb)) continue;
+            const cbLabel = ((cb.closest('label') || cb.parentElement)?.innerText || '').toLowerCase();
+            if (/^none\b/i.test(cbLabel.trim())) {
+                cb.click();
+                cb.checked = true;
+                cb.dispatchEvent(new Event('change', { bubbles: true }));
+                checkedBoxes.add(cb);
+                logs.push(`Checked checkbox [None]`);
+                const parent = cb.closest('div') || m;
+                for (const s of parent.querySelectorAll('input[type="checkbox"]')) checkedBoxes.add(s);
+            } else if (!cb.checked && (/consent|agree|terms|confirm|certify|acknowledge/i.test(cbLabel) || !cbLabel)) {
+                cb.click();
+                cb.checked = true;
+                cb.dispatchEvent(new Event('change', { bubbles: true }));
+                checkedBoxes.add(cb);
+                logs.push(`Checked checkbox [${cb.name || 'consent'}]`);
             }
         }
 
@@ -665,45 +735,15 @@ def auto_apply_to_job(
 
         page.goto(url, wait_until="load", timeout=35000)
 
-        # Wait up to 6 seconds for Apply button or status to mount in React DOM
-        try:
-            page.wait_for_selector(
-                "button:has-text('Apply'), "
-                "a:has-text('Apply'), "
-                "[data-test='apply-button'], "
-                "button:has-text('Applied')",
-                timeout=6000
-            )
-        except Exception:
-            pass
-        time.sleep(1)
-
-        # ── Find Active Apply button first ────────────────────────
-        apply_btn = page.query_selector(
-            "button:has-text('Apply'):not([disabled]), "
-            "button:has-text('Easy Apply'):not([disabled]), "
-            "[data-test='apply-button']:not([disabled]), "
-            "a:has-text('Apply'):not([disabled]), "
-            "a[href*='/jobs/'][href*='/apply']:not([disabled])"
-        )
-
-        if not apply_btn:
-            # Check if job is closed / expired
-            closed_el = page.query_selector(
-                "div:has-text('no longer accepting applications'), "
-                "div:has-text('This job is closed'), "
-                "span:has-text('Job Closed')"
-            )
-            if closed_el:
-                result["status"]  = "closed"
-                result["message"] = "Job is closed / no longer accepting applications"
-                return result
-
-            # If no active Apply button, check if it's already applied or shows Undo
+        # ── Progressive polling for Apply button or status (up to 12s for Next.js hydration) ──
+        apply_btn = None
+        for _ in range(12):
+            # 1. First check if already applied or shows Undo
             already = page.query_selector(
                 "button:has-text('Undo'), "
                 "div:has-text('Undo ·'), "
                 "button[disabled]:has-text('Applied'), "
+                "span:has-text('Applied'), "
                 "div:has-text('You applied on'), "
                 "div:has-text('Application submitted')"
             )
@@ -712,6 +752,34 @@ def auto_apply_to_job(
                 result["message"] = "Already applied to this job"
                 return result
 
+            # 2. Check if job is closed / expired
+            closed_el = page.query_selector(
+                "div:has-text('no longer accepting applications'), "
+                "div:has-text('This job is closed'), "
+                "span:has-text('Job Closed'), "
+                "h1:has-text('Job not found'), "
+                "h2:has-text('Job not found')"
+            )
+            if closed_el:
+                result["status"]  = "closed"
+                result["message"] = "Job is closed / no longer accepting applications"
+                return result
+
+            # 3. Check for active Apply button
+            apply_btn = page.query_selector(
+                "button:has-text('Apply'):not([disabled]), "
+                "button:has-text('Apply Now'):not([disabled]), "
+                "button:has-text('Easy Apply'):not([disabled]), "
+                "[data-test*='apply']:not([disabled]), "
+                "[class*='applyButton']:not([disabled]), "
+                "a:has-text('Apply'):not([disabled]), "
+                "a[href*='/jobs/'][href*='/apply']:not([disabled])"
+            )
+            if apply_btn:
+                break
+            time.sleep(1.0)
+
+        if not apply_btn:
             result["message"] = "Apply button not found on page"
             return result
 
@@ -743,8 +811,27 @@ def auto_apply_to_job(
             result["message"] = "Modal did not open"
             return result
 
-        # ── Check for Ineligibility / Location Restrictions ───────
         modal_text = modal.evaluate("e => e.innerText")
+
+        # ── Check if External ATS managed outside Wellfound (e.g. Doximity) ──
+        external_btn = modal.query_selector(
+            "button:has-text('Apply on website'), "
+            "a:has-text('Apply on website'), "
+            "button:has-text('Apply on company website'), "
+            "a:has-text('Apply on company website')"
+        )
+        if external_btn or "managed outside of wellfound" in modal_text.lower():
+            ext_url = ""
+            if external_btn and hasattr(external_btn, "get_attribute"):
+                ext_url = external_btn.get_attribute("href") or ""
+            print(f"[WF Apply] 🌐 External ATS detected in modal: {ext_url or 'Applications managed outside Wellfound'}")
+            result["status"]      = "external_ats"
+            result["is_external"] = True
+            result["message"]     = f"External ATS: {ext_url or 'Applications managed outside Wellfound'}"
+            _close_any_blocking_modal(page)
+            return result
+
+        # ── Check for Ineligibility / Location Restrictions ───────
         restriction_match = None
         for phrase in [
             "does not offer visa sponsorship",
@@ -756,17 +843,8 @@ def auto_apply_to_job(
                 restriction_match = phrase
                 break
 
-        submit_btn = modal.query_selector(
-            "button[type='submit'], "
-            "button:has-text('Send application'), "
-            "button:has-text('Submit application'), "
-            "button:has-text('Submit'), "
-            "button:has-text('Send')"
-        )
-
-        # If restricted or submit button disabled from start
-        if restriction_match or (submit_btn and submit_btn.get_attribute("disabled") is not None):
-            reason = restriction_match or "Employer disabled application from candidate's location/profile"
+        if restriction_match:
+            reason = restriction_match
             print(f"[WF Apply] 🚫 Ineligible: {reason}")
             result["status"]  = "ineligible"
             result["message"] = f"Ineligible: {reason}"
@@ -790,24 +868,28 @@ def auto_apply_to_job(
             "first_name":            your_name.split()[0] if your_name else "Abhishek",
             "last_name":             your_name.split()[-1] if len(your_name.split()) > 1 else "Kumar",
             "email":                 "abhishekkumarnwd71@gmail.com",
-            "mobile":                your_mobile,
-            "phone":                 your_mobile,
+            "mobile":                your_mobile or "+91-9431853882",
+            "phone":                 your_mobile or "+91-9431853882",
             "role":                  your_role,
             "skills":                your_skills,
             "exp":                   your_exp,
-            "linkedin":              your_linkedin,
-            "github":                your_github,
-            "portfolio":             your_portfolio,
+            "linkedin":              your_linkedin or "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/",
+            "github":                your_github or "https://github.com/abhish12345",
+            "portfolio":             your_portfolio or "https://abhi-portfolio-green.vercel.app/",
             "current_ctc":           current_ctc or "5.19 LPA",
             "expected_ctc":          expected_ctc or "8.50 LPA",
             "notice_period":         notice_period or "30 days",
             "highest_qualification": highest_qualification or "B.Tech in Electronics & Communication",
             "current_location":      current_location or "Noida, UP",
+            "street":                "Sector 62",
+            "city":                  "Noida",
+            "zip":                   "201309",
             "offers_in_hand":        offers_in_hand or "1",
             "relevant_exp":          relevant_experience or "2 years",
             "salary":                expected_ctc or "8.50 LPA",
             "intro_note":            intro_note,
             "why_company":           why_company_answer,
+            "ai_desc":               "Building end-to-end LLM applications, RAG pipelines with LangChain and FastAPI, and fine-tuning PyTorch models.",
             "certifications":        "Certified in Machine Learning, Deep Learning, and Generative AI pipelines.",
             "project_desc":          "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.",
         }
@@ -825,7 +907,9 @@ def auto_apply_to_job(
             "button:has-text('Send application'), "
             "button:has-text('Submit application'), "
             "button:has-text('Submit'), "
-            "button:has-text('Send')"
+            "button:has-text('Send'), "
+            "button:has-text('Apply'), "
+            "[data-test*='submit']"
         )
 
         if not submit_btn:
@@ -836,41 +920,64 @@ def auto_apply_to_job(
         # Check if submit button is still disabled
         if submit_btn.get_attribute("disabled") is not None:
             print(f"[WF Apply] ⚠️  Submit button remained disabled after filling form")
+            # Log any inline validation errors if present
+            errors = modal.evaluate("""m => {
+                const errs = Array.from(m.querySelectorAll('[class*="error"], [class*="Error"], [aria-invalid="true"], [role="alert"], p[class*="text-red"], span[class*="text-red"]'));
+                return errs.map(e => e.innerText.trim()).filter(Boolean).slice(0, 5);
+            }""")
+            if errors:
+                print(f"[WF Apply] ⚠️ Form validation error(s): {', '.join(errors)}")
             result["status"]  = "ineligible"
-            result["message"] = "Ineligible or unfilled custom constraint"
+            result["message"] = f"Ineligible or unfilled custom constraint: {', '.join(errors) if errors else 'submit disabled'}"
             _close_any_blocking_modal(page)
             return result
 
         # ── Click Submit ──────────────────────────────────────────
-        _js_click_el(page, submit_btn)
-        time.sleep(random.uniform(2.5, 3.5))
+        submit_btn.scroll_into_view_if_needed()
+        time.sleep(0.5)
+        try:
+            submit_btn.click(timeout=3000)
+        except Exception:
+            _js_click_el(page, submit_btn)
 
-        # ── Accurate Success / Failure Verification ───────────────
-        # 1. Success confirmation text inside modal
-        modal_success = page.query_selector(
-            ".ReactModal__Content :has-text('Application sent'), "
-            ".ReactModal__Content :has-text('Your application was sent'), "
-            ".ReactModal__Content :has-text('Application submitted')"
-        )
+        # ── Accurate Success / Failure Verification Loop ─────────
+        modal_success = None
+        page_success = None
+        modal_still_open = True
 
-        # 2. Main page Apply button switched to 'Applied' or shows 'Undo'
-        page_success = page.query_selector(
-            "button:has-text('Undo'), "
-            "div:has-text('Undo ·'), "
-            "button[disabled]:has-text('Applied'), "
-            "div:has-text('You applied on')"
-        )
-
-        # 3. Modal closed completely (.ReactModal__Content is gone)
-        modal_still_open = page.query_selector(".ReactModal__Content, .ReactModal__Overlay--after-open") is not None
+        for _ in range(8):
+            time.sleep(0.8)
+            modal_success = page.query_selector(
+                ".ReactModal__Content :has-text('Application sent'), "
+                ".ReactModal__Content :has-text('Your application was sent'), "
+                ".ReactModal__Content :has-text('Application submitted'), "
+                ".ReactModal__Content :has-text('Check your inbox'), "
+                ".ReactModal__Content :has-text('View applications')"
+            )
+            page_success = page.query_selector(
+                "button:has-text('Undo'), "
+                "div:has-text('Undo ·'), "
+                "button[disabled]:has-text('Applied'), "
+                "div:has-text('You applied on')"
+            )
+            modal_still_open = page.query_selector(".ReactModal__Content, .ReactModal__Overlay--after-open") is not None
+            if modal_success or page_success or not modal_still_open:
+                break
 
         if modal_success or page_success or not modal_still_open:
             result["status"]  = "applied"
             result["message"] = "Successfully applied via Wellfound"
             _close_any_blocking_modal(page)
         else:
+            # Check for validation errors inside modal
+            errors = modal.evaluate("""m => {
+                const errs = Array.from(m.querySelectorAll('[class*="error"], [class*="Error"], [aria-invalid="true"], [role="alert"], p[class*="text-red"], span[class*="text-red"]'));
+                return errs.map(e => e.innerText.trim()).filter(Boolean).slice(0, 5);
+            }""")
+            if errors:
+                print(f"[WF Apply] ⚠️ Form validation error(s): {', '.join(errors)}")
             result["status"]  = "failed"
-            result["message"] = "Modal submission incomplete (required screening question or error)"
+            result["message"] = f"Modal submission incomplete ({', '.join(errors) if errors else 'required screening question or error'})"
             _close_any_blocking_modal(page)
 
     except Exception as e:

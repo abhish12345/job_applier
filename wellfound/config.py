@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 # Load shared root .env
 _ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(_ROOT / ".env")
+load_dotenv(_ROOT / ".env", override=True)
 
 def _bool(key: str, default: bool = True) -> bool:
     return os.getenv(key, str(default)).strip().lower() in ("true", "1", "yes")

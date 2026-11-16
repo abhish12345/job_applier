@@ -16,7 +16,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 # Load shared root .env
 _ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(_ROOT / ".env")
+load_dotenv(_ROOT / ".env", override=True)
 
 
 def _bool(key: str, default: bool = True) -> bool:

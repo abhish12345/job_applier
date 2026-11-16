@@ -22,9 +22,46 @@
     "graduation_year": "2022",
     "offers_in_hand": "1",
     "serving_notice": true,
+    "having_pf": true,
+    "is_ex_employee": false,
     "key_skills": "Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB"
   },
   "keyword_qa_rules": [
+    {
+      "category": "Provident Fund (PF) & EPF",
+      "keywords": [
+        "having pf",
+        "have pf",
+        "pf in current company",
+        "provident fund",
+        "epf",
+        "uan",
+        "pf deduction",
+        "pf account",
+        "enrolled in pf",
+        "pf facility"
+      ],
+      "answer": "Yes, having PF in current company."
+    },
+    {
+      "category": "Ex-Employee Status",
+      "keywords": [
+        "ex-employee",
+        "ex employee",
+        "former employee",
+        "previously employed",
+        "worked here before",
+        "past employee",
+        "ex-any",
+        "worked with this company",
+        "worked in this company",
+        "worked with the organization",
+        "worked with infosys",
+        "worked with tcs",
+        "alumni"
+      ],
+      "answer": "No, I am not an ex-employee of the company."
+    },
     {
       "category": "First Name",
       "keywords": [

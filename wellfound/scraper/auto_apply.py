@@ -87,6 +87,8 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
             f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
             f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
             f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB')}",
+            f"Provident Fund (PF): Yes, having PF in current company with active UAN",
+            f"Ex-Employee Status: No, not an ex-employee or former employee of the hiring company",
             f"Background Verification: Clean legal record, authorized to work in India",
             f"Documents: All relieving letters, payslips, and education documents ready",
         ]
@@ -135,7 +137,22 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
         return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
 
-    # 3. Previous Interview / Application (cooling period)
+    # 3. Ex-Employee & Previous Employment with Organization
+    if any(k in q_lower for k in [
+        "ex-employee", "ex employee", "former employee", "previously employed", "worked here before",
+        "past employee", "ex-any", "worked with this company", "worked in this company",
+        "worked with the organization", "worked with infosys", "worked with tcs", "alumni", "are you an ex"
+    ]):
+        return "No, I am not an ex-employee of the company."
+
+    # 4. Provident Fund (PF) / EPF / UAN
+    if any(k in q_lower for k in [
+        "having pf", "have pf", "pf in current company", "provident fund", "epf", "uan",
+        "pf deduction", "pf account", "enrolled in pf", "pf facility", "having a pf"
+    ]):
+        return "Yes, having PF in current company."
+
+    # 5. Previous Interview / Application (cooling period)
     if any(k in q_lower for k in [
         "previously applied", "applied previously", "interviewed by", "interviewed before",
         "attended interview", "appeared for interview", "applied before", "interviewed previously",
@@ -494,6 +511,12 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/skill|tech|tool|stack/i.test(ctx)) {
                 setVal(inp, c.skills || 'Python, Machine Learning, Deep Learning, PyTorch, LLMs, FastAPI, MongoDB');
                 logs.push(`Filled technical stack`);
+            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(ctx)) {
+                setVal(inp, 'No');
+                logs.push(`Filled ex-employee: No`);
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(ctx)) {
+                setVal(inp, 'Yes');
+                logs.push(`Filled PF status: Yes`);
             } else {
                 setVal(inp, 'Yes');
                 logs.push(`Filled default 'Yes' for [${label || name}]`);
@@ -524,11 +547,19 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             }
 
             // Decide choice:
-            // "Do you require sponsorship?" -> choose 'no'
-            // "Are you authorized to work?" / "willing to relocate?" / "18+?" -> choose 'yes'
+            // "Do you require sponsorship?" / "ex-employee?" -> choose 'no'
+            // "Are you authorized to work?" / "having PF?" / "willing to relocate?" -> choose 'yes'
             let target = 'yes';
             if (/require.*sponsor|need.*sponsor|visa.*sponsor/i.test(qText)) {
                 target = 'no';
+            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(qText)) {
+                target = 'no';
+            } else if (/previously|applied.*before|interviewed.*before|interviewed.*in|applied.*in|cooling|cool.*off|last.*6.*month/i.test(qText)) {
+                target = 'no';
+            } else if (/bond|service.*agreement/i.test(qText)) {
+                target = 'no';
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(qText)) {
+                target = 'yes';
             }
 
             let chosen = null;

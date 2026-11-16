@@ -81,6 +81,8 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
             f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
             f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
             f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB')}",
+            f"Provident Fund (PF): Yes, having PF in current company with active UAN",
+            f"Ex-Employee Status: No, not an ex-employee or former employee of the hiring company",
             f"Background Verification: Clean legal record, authorized to work in India",
             f"Documents: All relieving letters, payslips, and education documents ready",
         ]
@@ -129,7 +131,22 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
         return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
 
-    # 3. Previous Interview / Application (cooling period)
+    # 3. Ex-Employee & Previous Employment with Organization
+    if any(k in q_lower for k in [
+        "ex-employee", "ex employee", "former employee", "previously employed", "worked here before",
+        "past employee", "ex-any", "worked with this company", "worked in this company",
+        "worked with the organization", "worked with infosys", "worked with tcs", "alumni", "are you an ex"
+    ]):
+        return "No, I am not an ex-employee of the company."
+
+    # 4. Provident Fund (PF) / EPF / UAN
+    if any(k in q_lower for k in [
+        "having pf", "have pf", "pf in current company", "provident fund", "epf", "uan",
+        "pf deduction", "pf account", "enrolled in pf", "pf facility", "having a pf"
+    ]):
+        return "Yes, having PF in current company."
+
+    # 5. Previous Interview / Application (cooling period)
     if any(k in q_lower for k in [
         "previously applied", "applied previously", "interviewed by", "interviewed before",
         "attended interview", "appeared for interview", "applied before", "interviewed previously",
@@ -433,6 +450,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             } else if (/skill|tool|technolog|stack|framework/i.test(ctx)) {
                 setVal(inp, c.skills || 'Python, Machine Learning, Deep Learning, PyTorch, LLMs, LangChain, FastAPI');
                 logs.push(`Filled Skills for [${label || name}]`);
+            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(ctx)) {
+                setVal(inp, 'No');
+                logs.push(`Filled Ex-employee: No`);
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(ctx)) {
+                setVal(inp, 'Yes');
+                logs.push(`Filled PF status: Yes`);
             } else {
                 setVal(inp, 'Yes');
                 logs.push(`Filled default 'Yes' for [${label || name}]`);
@@ -466,8 +489,12 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
             let target = 'yes';
             if (/previously|applied.*before|interviewed.*before|interviewed.*in|applied.*in|cooling|cool.*off|last.*6.*month/i.test(qText)) {
                 target = 'no';
+            } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(qText)) {
+                target = 'no';
             } else if (/bond|service.*agreement/i.test(qText)) {
                 target = 'no';
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(qText)) {
+                target = 'yes';
             } else if (/notice/i.test(qText)) {
                 target = '30';
             }
@@ -693,9 +720,13 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 if radios:
                     chosen = None
                     q_bot_lower = latest_q.lower()
-                    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond", "service agreement"]):
+                    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond", "service agreement", "ex-employee", "ex employee", "former employee", "past employee", "ex-any", "worked here before", "worked before"]):
                         chosen = page.query_selector(
                             ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No')"
+                        )
+                    elif any(w in q_bot_lower for w in ["having pf", "have pf", "provident fund", "pf deduction", "epf", "uan"]):
+                        chosen = page.query_selector(
+                            ".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')"
                         )
                     elif any(w in q_bot_lower for w in ["notice", "days", "joining"]):
                         chosen = page.query_selector(

@@ -83,7 +83,7 @@ def verify_email(email: str) -> tuple[bool, str]:
     Full verification suite for a recipient email address.
     Returns (is_valid: bool, reason: str)
     """
-    clean_email = email.strip().lower()
+    clean_email = email.strip().lower().strip("._+-'\"`<>():;,")
 
     # 1. Syntax check
     if not check_syntax(clean_email):

@@ -24,10 +24,20 @@ WELLFOUND_BASE = "https://wellfound.com"
 # ─── Helpers ──────────────────────────────────────────────────────
 
 def _extract_emails(text: str) -> list[str]:
-    """Extract email addresses from text."""
-    return list(set(re.findall(
+    """Extract email addresses from text, stripping leading/trailing markdown and punctuation."""
+    raw = re.findall(
         r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}", text
-    )))
+    )
+    cleaned = []
+    for e in raw:
+        c = e.strip("._+-'\"`<>():;,").lower()
+        if "@" in c and "." in c.split("@")[-1]:
+            parts = c.split("@", 1)
+            local = parts[0].strip("._+-")
+            domain = parts[1].strip("._+-")
+            if local and domain and "." in domain:
+                cleaned.append(f"{local}@{domain}")
+    return list(set(cleaned))
 
 
 def _parse_experience(text: str) -> tuple[int, int]:

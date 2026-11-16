@@ -733,7 +733,14 @@ def auto_apply_to_job(
             result["message"] = "No apply URL"
             return result
 
-        page.goto(url, wait_until="load", timeout=35000)
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        except Exception:
+            try:
+                page.goto(url, timeout=20000)
+            except Exception as nav_err:
+                result["message"] = f"Navigation failed: {str(nav_err)[:100]}"
+                return result
 
         # ── Progressive polling for Apply button or status (up to 12s for Next.js hydration) ──
         apply_btn = None

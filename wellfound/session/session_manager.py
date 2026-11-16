@@ -153,12 +153,12 @@ def _do_login(page: Page, email: str, password: str) -> bool:
             return True
         else:
             print("[WF Session] ❌ Login failed — check credentials")
-            print("[WF Session] 💡 Tip: Set HEADLESS=false in .env to see the browser and debug")
+            print("[WF Session] 💡 Tip: Set WF_HEADLESS=false in .env to see the browser and debug")
             return False
 
     except Exception as e:
         print(f"[WF Session] ❌ Login error: {e}")
-        print("[WF Session] 💡 Tip: Set HEADLESS=false in .env to log in manually")
+        print("[WF Session] 💡 Tip: Set WF_HEADLESS=false in .env to log in manually")
         return False
 
 
@@ -213,7 +213,7 @@ def get_authenticated_browser(email: str, password: str, headless: bool = True):
             return playwright, browser, context, page
     else:
         print("\n[WF Session] 💡 Auto-login failed. Try:")
-        print("   1. Set HEADLESS=false in .env and run again to log in manually")
+        print("   1. Set WF_HEADLESS=false in .env and run again to log in manually")
         print("   2. Check WELLFOUND_EMAIL and WELLFOUND_PASSWORD in .env")
 
     raise RuntimeError("[WF Session] Could not authenticate with Wellfound.")

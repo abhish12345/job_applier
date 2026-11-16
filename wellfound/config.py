@@ -106,7 +106,7 @@ class WellfoundConfig:
     DELAY_BETWEEN_ACTIONS: int = _int("WF_DELAY_BETWEEN_ACTIONS", 4)  # seconds
 
     # ── Browser ──────────────────────────────────────────────────
-    HEADLESS: bool = _bool("HEADLESS", True)
+    HEADLESS: bool = _bool("WF_HEADLESS", _bool("HEADLESS", True))
 
     @classmethod
     def display(cls):
@@ -115,6 +115,7 @@ class WellfoundConfig:
         print("📋 WELLFOUND CONFIGURATION")
         print("=" * 55)
         print(f"  Pipeline Mode    : {mode}")
+        print(f"  Headless         : {'✅ Yes (Background)' if cls.HEADLESS else '🖥️  No (Visible Browser)'}")
         print(f"  Role Slugs       : {cls.ROLE_SLUGS[:3]}...")
         print(f"  Location         : {cls.LOCATION_SLUG}")
         print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")

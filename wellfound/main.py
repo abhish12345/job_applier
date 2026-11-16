@@ -137,89 +137,89 @@ def run_pipeline():
     all_jobs:    list[dict] = []
     apply_results: list[dict] = []
 
-    # ── STEP 1: Job Discovery (Scrape or Load from MongoDB) ───────
-    if Config.SCRAPE_MODE:
-        print_step(1, "SCRAPE WELLFOUND JOB LISTINGS")
-        playwright, browser, context, page = get_authenticated_browser(
-            Config.EMAIL, Config.PASSWORD, Config.HEADLESS
-        )
-        try:
+    browser_bundle = None
+    try:
+        # ── STEP 1: Job Discovery (Scrape or Load from MongoDB) ───────
+        if Config.SCRAPE_MODE:
+            print_step(1, "SCRAPE WELLFOUND JOB LISTINGS")
+            browser_bundle = get_authenticated_browser(
+                Config.EMAIL, Config.PASSWORD, Config.HEADLESS
+            )
+            playwright, browser, context, page = browser_bundle
             all_jobs = scrape_wellfound_jobs(
                 page,
                 role_slugs=Config.ROLE_SLUGS,
                 location_slug=Config.LOCATION_SLUG,
             )
-        finally:
-            browser.close()
-            playwright.stop()
+
+            if not all_jobs:
+                print("[Pipeline] ⚠️  No jobs scraped — falling back to MongoDB backlog...")
+                all_jobs = list(db.jobs.find({}))
+            else:
+                # Save to MongoDB
+                new_jobs = sum(1 for j in all_jobs if db.save_job(j))
+                print(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
+        else:
+            print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
+            print("\n[Pipeline] ⏭️  WF_SCRAPE_MODE=false — Skipping web scrape")
+            all_jobs = list(db.jobs.find({}))
+            print(f"[Pipeline] 📂 Loaded {len(all_jobs)} existing jobs from MongoDB backlog")
 
         if not all_jobs:
-            print("[Pipeline] ⚠️  No jobs scraped — falling back to MongoDB backlog...")
-            all_jobs = list(db.jobs.find({}))
-        else:
-            # Save to MongoDB
-            new_jobs = sum(1 for j in all_jobs if db.save_job(j))
-            print(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
-    else:
-        print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
-        print("\n[Pipeline] ⏭️  WF_SCRAPE_MODE=false — Skipping web scrape")
-        all_jobs = list(db.jobs.find({}))
-        print(f"[Pipeline] 📂 Loaded {len(all_jobs)} existing jobs from MongoDB backlog")
+            print("[Pipeline] ⚠️  No jobs found in MongoDB backlog. Set WF_SCRAPE_MODE=true to scrape new jobs.")
+            db.close()
+            return
 
-    if not all_jobs:
-        print("[Pipeline] ⚠️  No jobs found in MongoDB backlog. Set WF_SCRAPE_MODE=true to scrape new jobs.")
-        db.close()
-        return
+        # ── STEP 2: Relevance Filter ─────────────────────────────
+        print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
+        relevant, skipped = [], 0
+        for j in all_jobs:
+            ok, reason = is_job_relevant(j)
+            if ok:
+                relevant.append(j)
+            else:
+                skipped += 1
 
-    # ── STEP 2: Relevance Filter ─────────────────────────────
-    print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
-    relevant, skipped = [], 0
-    for j in all_jobs:
-        ok, reason = is_job_relevant(j)
-        if ok:
-            relevant.append(j)
-        else:
-            skipped += 1
-
-    # Check already-applied status for clarity
-    applied_cutoff = datetime.now(timezone.utc) - timedelta(days=Config.APPLY_COOLDOWN_DAYS)
-    already_applied_ids = set(
-        d["job_id"] for d in db.applied.find(
-            {
-                "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
-                "applied_at": {"$gte": applied_cutoff}
-            },
-            {"job_id": 1}
-        )
-    )
-    relevant_ids = {j.get("job_id") for j in relevant}
-    already_done = len(relevant_ids.intersection(already_applied_ids))
-    pending_new  = len(relevant) - already_done
-
-    print(f"[Filter] 🎯 {len(relevant)} jobs match your profile keywords ({skipped} skipped)")
-    print(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
-
-    # ── STEP 3: Auto-Apply (native Wellfound) ────────────────
-    if Config.AUTO_APPLY and relevant:
-        print_step(3, f"AUTO-APPLY TO WELLFOUND JOBS (max {Config.MAX_APPLIES_PER_DAY}/day)")
-        jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
-        pending = [j for j in jobs_to_apply
-                   if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
-
-        if pending:
-            print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining)")
-            playwright2, browser2, context2, page2 = get_authenticated_browser(
-                Config.EMAIL, Config.PASSWORD, Config.HEADLESS
+        # Check already-applied status for clarity
+        applied_cutoff = datetime.now(timezone.utc) - timedelta(days=Config.APPLY_COOLDOWN_DAYS)
+        already_applied_ids = set(
+            d["job_id"] for d in db.applied.find(
+                {
+                    "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
+                    "applied_at": {"$gte": applied_cutoff}
+                },
+                {"job_id": 1}
             )
-            applied_count, external_count, ineligible_count = 0, 0, 0
-            try:
+        )
+        relevant_ids = {j.get("job_id") for j in relevant}
+        already_done = len(relevant_ids.intersection(already_applied_ids))
+        pending_new  = len(relevant) - already_done
+
+        print(f"[Filter] 🎯 {len(relevant)} jobs match your profile keywords ({skipped} skipped)")
+        print(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
+
+        # ── STEP 3: Auto-Apply (native Wellfound) ────────────────
+        if Config.AUTO_APPLY and relevant:
+            print_step(3, f"AUTO-APPLY TO WELLFOUND JOBS (max {Config.MAX_APPLIES_PER_DAY}/day)")
+            jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
+            pending = [j for j in jobs_to_apply
+                       if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
+
+            if pending:
+                print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining)")
+                if not browser_bundle:
+                    browser_bundle = get_authenticated_browser(
+                        Config.EMAIL, Config.PASSWORD, Config.HEADLESS
+                    )
+                playwright, browser, context, page = browser_bundle
+                applied_count, external_count, ineligible_count = 0, 0, 0
                 for i, job in enumerate(pending, 1):
                     try:
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
                         print(f"[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
                         result = auto_apply_to_job(
-                            page2, job,
+                            page, job,
                             Config.YOUR_NAME, Config.YOUR_ROLE,
                             Config.YOUR_SKILLS, Config.YOUR_EXPERIENCE,
                             Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL,
@@ -259,15 +259,19 @@ def run_pipeline():
 
                     time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,
                                              Config.DELAY_BETWEEN_ACTIONS + 2))
-            finally:
-                browser2.close()
-                playwright2.stop()
 
-            print(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count} | Ineligible: {ineligible_count}")
-        else:
-            print("[Apply] ✅ All relevant jobs already applied or on cooldown!")
-    elif not Config.AUTO_APPLY:
-        print("\n[Apply] ⏭️  WF_AUTO_APPLY=false — Skipping native apply step")
+                print(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count} | Ineligible: {ineligible_count}")
+            else:
+                print("[Apply] ✅ All relevant jobs already applied or on cooldown!")
+        elif not Config.AUTO_APPLY:
+            print("\n[Apply] ⏭️  WF_AUTO_APPLY=false — Skipping native apply step")
+    finally:
+        if browser_bundle:
+            try:
+                browser_bundle[1].close()
+                browser_bundle[0].stop()
+            except Exception:
+                pass
 
     # ── STEP 4: Extract Emails from Descriptions ─────────────
     print_step(4, "EXTRACT RECRUITER EMAILS FROM JOB DESCRIPTIONS")

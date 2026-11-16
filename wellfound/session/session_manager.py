@@ -68,19 +68,22 @@ def _load_cookies(context: BrowserContext) -> bool:
 
 def _is_logged_in(page: Page) -> bool:
     """Check if we're authenticated by looking for logged-in UI elements."""
-    try:
-        page.goto(HOME_URL, wait_until="load", timeout=40000)
-        time.sleep(4)
-        # Logged-in: no /login link visible OR profile/avatar present
-        login_btn  = page.query_selector("a[href='/login'], a[href*='login']")
-        avatar     = page.query_selector(
-            "[class*='avatar'], [class*='profile'], "
-            "[class*='user-menu'], [aria-label*='profile'], "
-            "[aria-label*='account']"
-        )
-        return avatar is not None or login_btn is None
-    except Exception:
-        return False
+    for attempt in range(2):
+        try:
+            page.goto(HOME_URL, wait_until="domcontentloaded", timeout=35000)
+            time.sleep(3)
+            # Logged-in: no /login link visible OR profile/avatar present
+            avatar = page.query_selector(
+                "[class*='avatar'], [class*='profile'], "
+                "[class*='user-menu'], [aria-label*='profile'], "
+                "[aria-label*='account'], [data-test='user-menu']"
+            )
+            login_btn = page.query_selector("a[href='/login'], a[href*='login']")
+            if avatar is not None or login_btn is None:
+                return True
+        except Exception:
+            time.sleep(2)
+    return False
 
 
 def _do_login(page: Page, email: str, password: str) -> bool:

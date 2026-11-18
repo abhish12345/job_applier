@@ -40,18 +40,87 @@ def _extract_emails(text: str) -> list[str]:
     return list(set(cleaned))
 
 
-def _parse_experience(text: str) -> tuple[int, int]:
-    text = text.lower()
-    m = re.search(r'(\d+)\s*[-–to]+\s*(\d+)\s*years?', text)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    m = re.search(r'(\d+)\+\s*years?', text)
-    if m:
-        return int(m.group(1)), int(m.group(1)) + 3
-    m = re.search(r'(\d+)\s*years?\s*of\s*exp', text)
-    if m:
-        y = int(m.group(1)); return y, y
-    return 0, 99
+def _parse_experience(text: str) -> tuple[float, float]:
+    """
+    Extract minimum and maximum years of experience required from job text.
+    Returns (min_exp, max_exp). If not specified, returns (0.0, 99.0).
+    Scans for all mentions of experience, ranges, minimums, and plus notations.
+    """
+    if not text:
+        return 0.0, 99.0
+    text_lower = text.lower()
+
+    # Check for 0-exp / new grad / fresher declarations first
+    if any(k in text_lower for k in [
+        "no experience required", "0 years", "no prior experience", "freshers welcome",
+        "entry-level", "new grad", "internship", "0-1 year", "0–1 year", "0 to 1 year",
+        "0-2 year", "0–2 year", "0 to 2 year"
+    ]):
+        m_fresh = re.search(r'0\s*[-–—to]+\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)', text_lower)
+        if m_fresh:
+            return 0.0, float(m_fresh.group(1))
+        return 0.0, 2.0
+
+    candidates_min = []
+    candidates_max = []
+
+    # 1. Range patterns: e.g. "3-5 years", "2 to 4 yrs", "5 - 8 years of experience"
+    for m in re.finditer(
+        r'(?<!\d)(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp|background)?',
+        text_lower
+    ):
+        v1, v2 = float(m.group(1)), float(m.group(2))
+        if 0 < v1 < 25 and 0 < v2 < 25:
+            candidates_min.append(v1)
+            candidates_max.append(v2)
+
+    # 2. Minimum patterns: e.g. "minimum 4 years", "at least 5 years", "minimum of 3 yrs"
+    for m in re.finditer(
+        r'(?:minimum|min|at least)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp)?',
+        text_lower
+    ):
+        v = float(m.group(1))
+        if 0 < v < 25:
+            candidates_min.append(v)
+            candidates_max.append(v + 3.0)
+
+    # 3. Plus patterns: e.g. "5+ years", "3+ yrs of experience", "4+ years in ML" (ensure not part of range)
+    for m in re.finditer(
+        r'(?<![-–—to\d])(\d+(?:\.\d+)?)\+\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp|background|working|in)?',
+        text_lower
+    ):
+        v = float(m.group(1))
+        if 0 < v < 25:
+            candidates_min.append(v)
+            candidates_max.append(v + 3.0)
+
+    # 4. Phrase patterns: e.g. "5 years of software engineering experience" (ensure not part of range)
+    for m in re.finditer(
+        r'(?<![-–—to\d])(\d+(?:\.\d+)?)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})\s*(?:experience|exp)\b',
+        text_lower
+    ):
+        v = float(m.group(1))
+        if 0 < v < 25:
+            candidates_min.append(v)
+            candidates_max.append(v)
+
+    # 5. Labeled: "Experience: 4-6 years", "Experience: 5+ years"
+    for m in re.finditer(
+        r'(?:experience|exp)\s*:\s*(\d+(?:\.\d+)?)\s*(?:[-–—to]\s*(\d+(?:\.\d+)?))?\s*(?:\+)?\s*(?:years?|yrs?)?',
+        text_lower
+    ):
+        v1 = float(m.group(1))
+        v2 = float(m.group(2)) if m.group(2) else v1
+        if 0 < v1 < 25 and 0 < v2 < 25:
+            candidates_min.append(v1)
+            candidates_max.append(v2)
+
+    if candidates_min:
+        overall_min = max(candidates_min)
+        overall_max = max(candidates_max) if candidates_max else (overall_min + 3.0)
+        return overall_min, overall_max
+
+    return 0.0, 99.0
 
 
 def _wait_for_react(page: Page, seconds: int = 8):
@@ -127,8 +196,23 @@ def _parse_apollo_state(page: Page) -> list[dict]:
             remote  = bool(val.get("remote", False))
             jtype   = val.get("jobType", "")
             locs    = val.get("locationNames", [])
-            min_exp = val.get("yearsExperienceMin") or 0
-            max_exp = val.get("yearsExperienceMax") or 99
+            min_exp_raw = val.get("yearsExperienceMin")
+            max_exp_raw = val.get("yearsExperienceMax")
+            try:
+                min_exp = float(min_exp_raw) if min_exp_raw is not None else 0.0
+            except (ValueError, TypeError):
+                min_exp = 0.0
+            try:
+                max_exp = float(max_exp_raw) if max_exp_raw is not None else 99.0
+            except (ValueError, TypeError):
+                max_exp = 99.0
+
+            # Always parse text experience from title & description to catch requirements omitted in GraphQL
+            parsed_min, parsed_max = _parse_experience(f"{title}\n{desc}")
+            if parsed_min > 0.0:
+                min_exp = max(min_exp, parsed_min)
+            if parsed_max < 99.0:
+                max_exp = min(max_exp, parsed_max)
 
             # Apply URL: wellfound.com/jobs/<id>-<slug>
             apply_url = f"{WELLFOUND_BASE}/jobs/{jid}-{slug}" if slug else f"{WELLFOUND_BASE}/jobs/{jid}"
@@ -152,8 +236,8 @@ def _parse_apollo_state(page: Page) -> list[dict]:
                     "remote":      remote,
                     "job_type":    jtype,
                     "apply_url":   apply_url,
-                    "min_exp":     int(min_exp) if min_exp else 0,
-                    "max_exp":     int(max_exp) if max_exp != 99 else 99,
+                    "min_exp":     float(min_exp),
+                    "max_exp":     float(max_exp),
                     "emails":      emails,
                     "source":      "wellfound_apollo",
                 })

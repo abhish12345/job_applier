@@ -74,12 +74,16 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
         # Build clean knowledge base context for Gemma 3 reasoning
         kb_lines = [
             f"Candidate: {profile.get('name', 'Abhishek Kumar')} (First: {profile.get('first_name', 'Abhishek')}, Last: {profile.get('last_name', 'Kumar')})",
-            f"Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Mobile: {profile.get('mobile', '+91-9431853882')}",
+            f"Primary Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Primary Mobile: {profile.get('mobile', '+91-9431853882')}",
+            f"Alternate Email: {profile.get('alternate_email', 'abhirajaryan1015@gmail.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '8986136031')}",
+            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/')}",
+            f"GitHub Profile URL: {profile.get('github', 'https://github.com/abhish12345')}",
+            f"Portfolio Website URL: {profile.get('portfolio', 'https://abhi-portfolio-green.vercel.app/')}",
             f"Role: {profile.get('role', 'AI/ML Engineer')}",
             f"Total Experience: {profile.get('total_experience', '2.5+ years')} (Relevant in AI/ML: {profile.get('relevant_experience', '2 years')})",
             f"Current CTC: {profile.get('current_ctc', '5.19 LPA')} | Expected CTC: {profile.get('expected_ctc', '8.50 LPA')} (Negotiable: Yes)",
             f"Notice Period: {profile.get('notice_period', '30 days')} (Currently serving notice: Yes, Notice buyout: Open)",
-            f"Current Location: {profile.get('current_location', 'Noida, UP')} (Relocation: Willing to relocate, Work Mode: Open to WFO/Hybrid)",
+            f"Current Location: {profile.get('current_location', 'Uttar Pradesh, India')} (Relocation: Ready and willing to relocate, Work Mode: Open to WFO/Hybrid)",
             f"Company History: Never previously applied or interviewed with the company",
             f"Walk-in / In-Person Interview: Ready and available to attend walk-in drive in person",
             f"Service Bond: No, not open to service agreement bonds",
@@ -115,7 +119,28 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
                 return str(rule["numeric_answer"])
             return str(rule.get("answer", ""))
 
-    # 2. Name & Contact Info
+    # 2. Name & Contact Info (Alternate fields checked before generic)
+    if any(k in q_lower for k in [
+        "alternate email", "alternative email", "secondary email", "alternate mail", "alternative mail",
+        "second email", "secondary mail", "other email", "other mail", "backup email"
+    ]):
+        return candidate.get("alternate_email", "abhirajaryan1015@gmail.com")
+
+    if any(k in q_lower for k in [
+        "alternate mobile", "alternate phone", "alternate contact", "alternative mobile", "alternative phone",
+        "secondary mobile", "secondary phone", "secondary contact", "second mobile", "second phone", "second contact",
+        "other mobile", "other phone", "other contact", "emergency contact", "emergency mobile", "emergency phone"
+    ]):
+        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "8986136031"))
+        return re.sub(r"\D", "", alt_mob)[-10:]
+
+    if any(k in q_lower for k in ["linkedin"]):
+        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    if any(k in q_lower for k in ["github", "git repo"]):
+        return candidate.get("github", "https://github.com/abhish12345")
+    if any(k in q_lower for k in ["portfolio", "website", "personal link", "personal site"]):
+        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+
     if any(k in q_lower for k in ["first name", "given name"]):
         return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
     if any(k in q_lower for k in ["last name", "family name", "surname"]):
@@ -130,12 +155,6 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         if any(w in q_lower for w in ["digit", "10", "number"]):
             return re.sub(r"\D", "", mob)[-10:]
         return mob
-    if any(k in q_lower for k in ["linkedin"]):
-        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
-    if any(k in q_lower for k in ["github"]):
-        return candidate.get("github", "https://github.com/abhish12345")
-    if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
-        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
 
     # 3. Ex-Employee & Previous Employment with Organization
     if any(k in q_lower for k in [
@@ -200,7 +219,7 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         return candidate.get("current_ctc", "5.19 LPA")
 
     # 8. Relocation & Work Mode
-    if any(k in q_lower for k in ["relocate", "relocation", "willing to move", "open to relocate"]):
+    if any(k in q_lower for k in ["relocate", "relocation", "willing to move", "ready to relocate", "open to relocate"]):
         return "Yes, willing to relocate."
     if any(k in q_lower for k in ["work from office", "wfo", "hybrid", "onsite", "on-site", "office"]):
         return "Yes, comfortable working from office / hybrid mode."
@@ -223,8 +242,8 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         return candidate.get("highest_qualification", "B.Tech in Electronics & Communication")
 
     # 12. Current Location
-    if any(k in q_lower for k in ["current location", "where are you located", "based in", "city", "residence", "staying"]):
-        return candidate.get("current_location", "Noida, UP")
+    if any(k in q_lower for k in ["current location", "where are you located", "where do you live", "currently live", "based in", "city", "residence", "staying"]):
+        return candidate.get("current_location", "Uttar Pradesh, India")
 
     # 13. Specific Hands-On Tech Experience
     if "databricks" in q_lower or "pyspark" in q_lower:
@@ -377,7 +396,11 @@ def _generate_ai_screening_answer(
             )
             if resp.status_code == 200:
                 answer = resp.json().get("response", "").strip().strip('"').strip("'")
-                if answer and len(answer) >= 1:
+                negative_phrases = [
+                    "knowledge base", "not provided", "not mentioned", "not available",
+                    "not specified", "no linkedin", "no alternate", "no github", "unknown"
+                ]
+                if answer and not any(neg in answer.lower() for neg in negative_phrases):
                     return answer
         except Exception:
             # Model offline, timeout, or network error -> seamlessly fall back to word-based engine
@@ -461,7 +484,7 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             }
         }
 
-        // 2. React-Select Dropdowns (State, clearance, export laws, pronouns, etc.)
+        // 2. React-Select Dropdowns (State, clearance, export laws, pronouns, location, etc.)
         const controls = m.querySelectorAll('.select__control');
         for (const ctrl of controls) {
             const label = getLabel(ctrl);
@@ -478,8 +501,23 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                     if (/clearance/i.test(lbl) && /no\b|none\b|never/i.test(ot)) { chosen = opt; break; }
                     if (/level/i.test(lbl) && /none\b|n[/]a|not/i.test(ot)) { chosen = opt; break; }
                     if (/export/i.test(lbl) && /non.*us|other|foreign|none/i.test(ot)) { chosen = opt; break; }
-                    if (/state/i.test(lbl) && /virginia|dc|ny|california|other/i.test(ot)) { chosen = opt; break; }
+                    if (/state|province/i.test(lbl) && /uttar pradesh|up\b|other/i.test(ot)) { chosen = opt; break; }
+                    if (/country/i.test(lbl) && /india/i.test(ot)) { chosen = opt; break; }
                     if (/pronoun/i.test(lbl) && /other|not.*listed|he|they/i.test(ot)) { chosen = opt; break; }
+                    if (/location|currently in|where.*live|reside|based/i.test(lbl)) {
+                        if (/india|uttar pradesh|noida/i.test(ot)) { chosen = opt; break; }
+                        if (/remote|other|worldwide|anywhere/i.test(ot)) { chosen = opt; }
+                    }
+                }
+                if (!chosen) {
+                    if (/location|currently in|where.*live|reside|based/i.test(lbl)) {
+                        const indiaOpt = options.find(o => /india|uttar pradesh|noida/i.test(o.innerText.toLowerCase()));
+                        if (indiaOpt) chosen = indiaOpt;
+                        else {
+                            const remoteOpt = options.find(o => /remote|other|worldwide|anywhere/i.test(o.innerText.toLowerCase()));
+                            if (remoteOpt) chosen = remoteOpt;
+                        }
+                    }
                 }
                 if (!chosen) chosen = options[0];
                 chosen.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true}));
@@ -495,7 +533,11 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             for (let i = 1; i < sel.options.length; i++) {
                 const optText = (sel.options[i].text || '').toLowerCase();
                 const optVal = (sel.options[i].value || '').toLowerCase();
-                if (/yes|authorized|india|remote|full time|bachelor|master|engineering|none|other/i.test(optText + ' ' + optVal)) {
+                if (/india|uttar pradesh|noida/i.test(optText + ' ' + optVal)) {
+                    chosenIndex = i;
+                    break;
+                }
+                if (/yes|authorized|remote|full time|bachelor|master|engineering|none|other/i.test(optText + ' ' + optVal)) {
                     chosenIndex = i;
                     break;
                 }
@@ -545,6 +587,12 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/city/i.test(ctx)) {
                 setVal(inp, c.city || 'Noida');
                 logs.push(`Filled city: ${c.city || 'Noida'}`);
+            } else if (/state|province/i.test(ctx) && !ctx.includes('statement')) {
+                setVal(inp, c.state || 'Uttar Pradesh');
+                logs.push(`Filled state: ${c.state || 'Uttar Pradesh'}`);
+            } else if (/country/i.test(ctx)) {
+                setVal(inp, c.country || 'India');
+                logs.push(`Filled country: ${c.country || 'India'}`);
             } else if (/zip|postal/i.test(ctx)) {
                 setVal(inp, c.zip || '201309');
                 logs.push(`Filled zip: ${c.zip || '201309'}`);
@@ -581,9 +629,9 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/qualification|degree|education|college|university|highest.*study|graduat/i.test(ctx)) {
                 setVal(inp, c.highest_qualification || 'B.Tech in Electronics & Communication');
                 logs.push(`Filled qualification: ${c.highest_qualification}`);
-            } else if (/current.*location|where.*located|based in|residence/i.test(ctx)) {
-                setVal(inp, c.current_location || 'Noida, UP');
-                logs.push(`Filled location: ${c.current_location || 'Noida, UP'}`);
+            } else if (/current.*location|where.*located|where.*live|currently.*live|residence|based in|living in/i.test(ctx)) {
+                setVal(inp, c.current_location || 'Uttar Pradesh, India');
+                logs.push(`Filled location: ${c.current_location || 'Uttar Pradesh, India'}`);
             } else if (/offer.*hand|any.*offer|competing.*offer|other.*offer/i.test(ctx)) {
                 setVal(inp, c.offers_in_hand || '1');
                 logs.push(`Filled offers in hand: ${c.offers_in_hand || '1'}`);
@@ -609,6 +657,20 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 if (inp.type === 'number') setVal(inp, '2');
                 else setVal(inp, 'Yes');
                 logs.push(`Filled default '${inp.type === 'number' ? '2' : 'Yes'}' for [${label.substring(0, 30) || name}]`);
+            }
+        }
+
+        // Relocation vs Currently Living Custom Toggles (Wellfound tabs/buttons)
+        const relocateToggles = Array.from(m.querySelectorAll('button, div[role="radio"], [class*="toggle"], [class*="tab"]'));
+        for (const t of relocateToggles) {
+            const txt = (t.innerText || '').trim().toLowerCase();
+            if (/ready to relocate|willing to relocate|open to relocate|^relocate/i.test(txt)) {
+                if (!t.classList.contains('active') && !t.getAttribute('aria-checked')) {
+                    try {
+                        t.click();
+                        logs.push(`Clicked relocation toggle: '${t.innerText.trim().substring(0, 30)}'`);
+                    } catch (e) {}
+                }
             }
         }
 
@@ -639,16 +701,32 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             }
 
             let chosen = null;
-            for (const r of group) {
-                const optLabel = ((r.closest('label') || r.parentElement)?.innerText || '').toLowerCase();
-                const val = (r.value || '').toLowerCase();
-                if (target === 'no' && (optLabel.includes('no') || val === 'false' || val === '0')) {
-                    chosen = r;
-                    break;
-                }
-                if (target === 'yes' && (optLabel.includes('yes') || val === 'true' || val === '1')) {
-                    chosen = r;
-                    break;
+
+            // PRIORITY: If group offers Relocation ("ready/willing to relocate") vs Currently in/live in
+            const relocateRadio = group.find(r => {
+                const optText = (((r.closest('label') || r.parentElement)?.innerText || '') + ' ' + (r.value || '')).toLowerCase();
+                return /relocat|willing to move|ready to move|open to move/i.test(optText);
+            });
+            const currentlyInRadio = group.find(r => {
+                const optText = (((r.closest('label') || r.parentElement)?.innerText || '') + ' ' + (r.value || '')).toLowerCase();
+                return /currently in|currently live|live in|reside/i.test(optText);
+            });
+
+            if (relocateRadio && (currentlyInRadio || /relocat|currently in|live in/i.test(fullText))) {
+                chosen = relocateRadio;
+                target = 'relocate';
+            } else {
+                for (const r of group) {
+                    const optLabel = ((r.closest('label') || r.parentElement)?.innerText || '').toLowerCase();
+                    const val = (r.value || '').toLowerCase();
+                    if (target === 'no' && (optLabel.includes('no') || val === 'false' || val === '0')) {
+                        chosen = r;
+                        break;
+                    }
+                    if (target === 'yes' && (optLabel.includes('yes') || val === 'true' || val === '1')) {
+                        chosen = r;
+                        break;
+                    }
                 }
             }
             if (!chosen) chosen = group[0];
@@ -659,7 +737,8 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } catch (e) {}
             chosen.checked = true;
             chosen.dispatchEvent(new Event('change', { bubbles: true }));
-            logs.push(`Selected radio '${target}' for [${fullText.split('\\n')[0].substring(0, 40)}...]`);
+            const chosenLabel = ((chosen.closest('label') || chosen.parentElement)?.innerText || chosen.value || target).trim();
+            logs.push(`Selected radio '${chosenLabel.substring(0, 30)}' for [${fullText.split('\\n')[0].substring(0, 40)}...]`);
         }
 
         // 6. Checkboxes (Consent / Polygraph None)
@@ -706,7 +785,7 @@ def auto_apply_to_job(
     expected_ctc: str = "8.50 LPA",
     notice_period: str = "Immediately",
     highest_qualification: str = "B.Tech in Electronics & Communication",
-    current_location: str = "Noida, UP",
+    current_location: str = "Uttar Pradesh, India",
     offers_in_hand: str = "1",
     relevant_experience: str = "2 years",
 ) -> dict:
@@ -745,49 +824,72 @@ def auto_apply_to_job(
         # ── Progressive polling for Apply button or status (up to 12s for Next.js hydration) ──
         apply_btn = None
         for _ in range(12):
-            # 1. First check if already applied or shows Undo
-            already = page.query_selector(
-                "button:has-text('Undo'), "
-                "div:has-text('Undo ·'), "
-                "button[disabled]:has-text('Applied'), "
-                "span:has-text('Applied'), "
-                "div:has-text('You applied on'), "
-                "div:has-text('Application submitted')"
+            # 1. Check if job is closed / 404 / expired
+            p_title = (page.title() or "").lower()
+            closed_el = page.query_selector(
+                "h1:has-text('Page not found'), "
+                "h1:has-text('Job not found'), "
+                "h2:has-text('Job not found'), "
+                "[class*='404'], "
+                "div:has-text('no longer accepting applications'), "
+                "div:has-text('This job is closed'), "
+                "span:has-text('Job Closed')"
             )
+            if closed_el or "404" in p_title or "page not found" in p_title or "job not found" in p_title:
+                result["status"]  = "closed"
+                result["message"] = "Job has expired or is closed (404)"
+                return result
+
+            # 2. Check if already applied or shows Undo (scoped to avoid navbar links)
+            already = page.evaluate("""() => {
+                // Check for Undo text or applied confirmation in main content
+                const undo = Array.from(document.querySelectorAll('button, div, span')).find(el => {
+                    if (el.closest('header, nav, [class*="styles_nav"]')) return false;
+                    const txt = (el.innerText || '').trim();
+                    return txt === 'Undo' || txt.startsWith('Undo ·') || txt.startsWith('You applied on') || txt.startsWith('Application submitted');
+                });
+                if (undo) return true;
+
+                // Check for Applied button (e.g. '✓ Applied', 'Applied')
+                const appliedBtn = Array.from(document.querySelectorAll('button')).find(el => {
+                    if (el.closest('header, nav, [class*="styles_nav"]')) return false;
+                    const txt = (el.innerText || '').trim().toLowerCase();
+                    return txt === 'applied' || txt === '✓ applied' || txt.startsWith('applied ');
+                });
+                return !!appliedBtn;
+            }""")
             if already:
                 result["status"]  = "already_applied"
                 result["message"] = "Already applied to this job"
                 return result
 
-            # 2. Check if job is closed / expired
-            closed_el = page.query_selector(
-                "div:has-text('no longer accepting applications'), "
-                "div:has-text('This job is closed'), "
-                "span:has-text('Job Closed'), "
-                "h1:has-text('Job not found'), "
-                "h2:has-text('Job not found')"
-            )
-            if closed_el:
-                result["status"]  = "closed"
-                result["message"] = "Job is closed / no longer accepting applications"
-                return result
-
-            # 3. Check for active Apply button
-            apply_btn = page.query_selector(
+            # 3. Check for active Apply button (must NOT be inside header or nav)
+            candidates = page.query_selector_all(
+                "main button:has-text('Apply'):not([disabled]), "
+                "main a:has-text('Apply'):not([disabled]), "
                 "button:has-text('Apply'):not([disabled]), "
                 "button:has-text('Apply Now'):not([disabled]), "
                 "button:has-text('Easy Apply'):not([disabled]), "
                 "[data-test*='apply']:not([disabled]), "
                 "[class*='applyButton']:not([disabled]), "
-                "a:has-text('Apply'):not([disabled]), "
                 "a[href*='/jobs/'][href*='/apply']:not([disabled])"
             )
+            for c in candidates:
+                try:
+                    in_nav = c.evaluate("el => !!el.closest('header, nav, [class*=\"styles_nav\"]')")
+                    if not in_nav and c.is_visible():
+                        apply_btn = c
+                        break
+                except Exception:
+                    pass
+
             if apply_btn:
                 break
             time.sleep(1.0)
 
         if not apply_btn:
-            result["message"] = "Apply button not found on page"
+            result["status"]  = "closed"
+            result["message"] = "Apply button not found on page (Job closed or expired)"
             return result
 
         # Check if external ATS link
@@ -875,8 +977,11 @@ def auto_apply_to_job(
             "first_name":            your_name.split()[0] if your_name else "Abhishek",
             "last_name":             your_name.split()[-1] if len(your_name.split()) > 1 else "Kumar",
             "email":                 "abhishekkumarnwd71@gmail.com",
+            "alternate_email":       "abhirajaryan1015@gmail.com",
             "mobile":                your_mobile or "+91-9431853882",
             "phone":                 your_mobile or "+91-9431853882",
+            "alternate_mobile":      "8986136031",
+            "alternate_phone":       "8986136031",
             "role":                  your_role,
             "skills":                your_skills,
             "exp":                   your_exp,
@@ -887,7 +992,9 @@ def auto_apply_to_job(
             "expected_ctc":          expected_ctc or "8.50 LPA",
             "notice_period":         notice_period or "30 days",
             "highest_qualification": highest_qualification or "B.Tech in Electronics & Communication",
-            "current_location":      current_location or "Noida, UP",
+            "current_location":      current_location or "Uttar Pradesh, India",
+            "state":                 "Uttar Pradesh",
+            "country":               "India",
             "street":                "Sector 62",
             "city":                  "Noida",
             "zip":                   "201309",

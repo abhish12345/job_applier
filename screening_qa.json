@@ -5,8 +5,11 @@
     "first_name": "Abhishek",
     "last_name": "Kumar",
     "email": "abhishekkumarnwd71@gmail.com",
+    "alternate_email": "abhirajaryan1015@gmail.com",
     "mobile": "+91-9431853882",
     "phone": "+91-9431853882",
+    "alternate_mobile": "8986136031",
+    "alternate_phone": "8986136031",
     "linkedin": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/",
     "github": "https://github.com/abhish12345",
     "portfolio": "https://abhi-portfolio-green.vercel.app/",
@@ -16,7 +19,7 @@
     "current_ctc": "5.19 LPA",
     "expected_ctc": "8.50 LPA",
     "notice_period": "30 days",
-    "current_location": "Noida, UP",
+    "current_location": "Uttar Pradesh, India",
     "preferred_locations": "Noida, Delhi NCR, Bangalore, Hyderabad, Remote",
     "highest_qualification": "B.Tech in Electronics & Communication",
     "graduation_year": "2022",
@@ -90,6 +93,22 @@
       "answer": "Abhishek Kumar"
     },
     {
+      "category": "Alternate Email Address",
+      "keywords": [
+        "alternate email",
+        "alternate mail",
+        "alternative email",
+        "alternative mail",
+        "secondary email",
+        "secondary mail",
+        "second email",
+        "other email",
+        "other mail",
+        "backup email"
+      ],
+      "answer": "abhirajaryan1015@gmail.com"
+    },
+    {
       "category": "Email Address",
       "keywords": [
         "email",
@@ -98,6 +117,31 @@
         "mail address"
       ],
       "answer": "abhishekkumarnwd71@gmail.com"
+    },
+    {
+      "category": "Alternate Mobile & Phone Number",
+      "keywords": [
+        "alternate mobile",
+        "alternate phone",
+        "alternate contact",
+        "alternative mobile",
+        "alternative phone",
+        "alternative contact",
+        "secondary mobile",
+        "secondary phone",
+        "secondary contact",
+        "second mobile",
+        "second phone",
+        "second contact",
+        "other mobile",
+        "other phone",
+        "other contact",
+        "emergency contact",
+        "emergency mobile",
+        "emergency phone"
+      ],
+      "numeric_answer": "8986136031",
+      "answer": "8986136031"
     },
     {
       "category": "Phone & Mobile Number",
@@ -117,7 +161,11 @@
       "keywords": [
         "linkedin",
         "linkedin profile",
-        "linkedin url"
+        "linkedin url",
+        "linkedin id",
+        "linkedin link",
+        "profile link",
+        "profile url"
       ],
       "answer": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/"
     },
@@ -126,7 +174,12 @@
       "keywords": [
         "github",
         "github profile",
-        "github url"
+        "github url",
+        "github id",
+        "github link",
+        "git repo",
+        "git profile",
+        "github account"
       ],
       "answer": "https://github.com/abhish12345"
     },
@@ -137,7 +190,11 @@
         "website",
         "portfolio link",
         "personal site",
-        "portfolio url"
+        "portfolio url",
+        "portfolio account",
+        "portfolio id",
+        "personal website",
+        "personal portfolio"
       ],
       "answer": "https://abhi-portfolio-green.vercel.app/"
     },
@@ -439,7 +496,7 @@
         "staying in",
         "current city"
       ],
-      "answer": "Noida, UP"
+      "answer": "Uttar Pradesh, India"
     },
     {
       "category": "Preferred Location",

@@ -5,6 +5,7 @@ Reads from the shared .env at the project root.
 """
 
 import os
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -25,6 +26,44 @@ def _list(key: str, default: str = "") -> list[str]:
     raw = os.getenv(key, default).strip()
     return [x.strip() for x in raw.split(",") if x.strip()] if raw else []
 
+def _parse_exp_range(default_min: float = 0.0, default_max: float = 3.0) -> tuple[float, float]:
+    """
+    Parse min and max target experience from .env.
+    Supports WF_EXPERIENCE_RANGE (e.g. '0-3', '0 to 3', '0,3', '3'),
+    or individual WF_MIN_EXPERIENCE and WF_MAX_EXPERIENCE,
+    falling back to MAX_TARGET_EXPERIENCE.
+    """
+    raw_range = os.getenv("WF_EXPERIENCE_RANGE", "").strip()
+    if raw_range:
+        # Matches e.g. "0-3", "0 to 3", "0,3", "1 - 3.5"
+        m = re.match(r'^(\d+(?:\.\d+)?)\s*(?:-|–|to|,)\s*(\d+(?:\.\d+)?)$', raw_range, re.IGNORECASE)
+        if m:
+            return float(m.group(1)), float(m.group(2))
+        # Single number e.g. "3" -> 0 to 3
+        m = re.match(r'^(\d+(?:\.\d+)?)$', raw_range)
+        if m:
+            return 0.0, float(m.group(1))
+
+    # Fallback to individual env vars
+    min_exp = default_min
+    max_exp = default_max
+
+    min_env = os.getenv("WF_MIN_EXPERIENCE")
+    if min_env is not None and min_env.strip():
+        try:
+            min_exp = float(min_env.strip())
+        except ValueError:
+            pass
+
+    max_env = os.getenv("WF_MAX_EXPERIENCE", os.getenv("MAX_TARGET_EXPERIENCE"))
+    if max_env is not None and max_env.strip():
+        try:
+            max_exp = float(max_env.strip())
+        except ValueError:
+            pass
+
+    return min_exp, max_exp
+
 
 class WellfoundConfig:
     # ── Wellfound Credentials ────────────────────────────────────
@@ -43,7 +82,7 @@ class WellfoundConfig:
     LOCATION_SLUG: str = os.getenv("WELLFOUND_LOCATION", "india")
 
     # ── Filters ──────────────────────────────────────────────────
-    MAX_TARGET_EXPERIENCE: float = float(os.getenv("MAX_TARGET_EXPERIENCE", "3"))
+    MIN_TARGET_EXPERIENCE, MAX_TARGET_EXPERIENCE = _parse_exp_range(0.0, 3.0)
     TARGET_ROLE_KEYWORDS: list[str] = _list(
         "TARGET_ROLE_KEYWORDS",
         "machine learning,ai,python,ml,data science,deep learning,"
@@ -71,9 +110,12 @@ class WellfoundConfig:
     YOUR_ROLE      = os.getenv("YOUR_ROLE", "AI/ML Engineer")
     YOUR_SKILLS    = os.getenv("YOUR_SKILLS", "Python, ML, Deep Learning")
     YOUR_EXPERIENCE= os.getenv("YOUR_EXPERIENCE", "2.5+ years")
-    YOUR_MOBILE    = os.getenv("YOUR_MOBILE", "")
-    YOUR_LINKEDIN  = os.getenv("YOUR_LINKEDIN", "")
-    YOUR_GITHUB    = os.getenv("YOUR_GITHUB", "")
+    YOUR_MOBILE    = os.getenv("YOUR_MOBILE", "+91-9431853882")
+    YOUR_ALTERNATE_MOBILE = os.getenv("YOUR_ALTERNATE_MOBILE", "8986136031")
+    YOUR_ALTERNATE_EMAIL  = os.getenv("YOUR_ALTERNATE_EMAIL", "abhirajaryan1015@gmail.com")
+    YOUR_LINKEDIN  = os.getenv("YOUR_LINKEDIN", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    YOUR_GITHUB    = os.getenv("YOUR_GITHUB", "https://github.com/abhish12345")
+    YOUR_PORTFOLIO = os.getenv("YOUR_PORTFOLIO", "https://abhi-portfolio-green.vercel.app/")
     RESUME_PATH    = os.getenv("RESUME_PATH", "assets/Abhishek_Kumar.pdf")
 
     # ── Screening & Compensation ─────────────────────────────────
@@ -81,7 +123,7 @@ class WellfoundConfig:
     EXPECTED_CTC          = os.getenv("EXPECTED_CTC", "8.50 LPA")
     NOTICE_PERIOD         = os.getenv("NOTICE_PERIOD", "30 days")
     HIGHEST_QUALIFICATION = os.getenv("HIGHEST_QUALIFICATION", "B.Tech in Electronics & Communication")
-    CURRENT_LOCATION      = os.getenv("CURRENT_LOCATION", "Noida, UP")
+    CURRENT_LOCATION      = os.getenv("CURRENT_LOCATION", "Uttar Pradesh, India")
     OFFERS_IN_HAND        = os.getenv("OFFERS_IN_HAND", "1")
     RELEVANT_EXPERIENCE   = os.getenv("RELEVANT_EXPERIENCE", "2 years")
 
@@ -123,7 +165,7 @@ class WellfoundConfig:
         print(f"  SMTP Email       : {cls.SMTP_EMAIL}")
         print(f"  MongoDB URI      : {cls.MONGO_URI}")
         print(f"  Your Role        : {cls.YOUR_ROLE}")
-        print(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
+        print(f"  Target Experience: {cls.MIN_TARGET_EXPERIENCE:.0f} - {cls.MAX_TARGET_EXPERIENCE:.0f} years")
         print(f"  Max Applies/Day  : {cls.MAX_APPLIES_PER_DAY}")
         print(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
         print(f"  Resume           : {cls.RESUME_PATH}")

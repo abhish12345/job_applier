@@ -68,7 +68,11 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
         # Build clean knowledge base context for Gemma 3 reasoning
         kb_lines = [
             f"Candidate: {profile.get('name', 'Abhishek Kumar')} (First: {profile.get('first_name', 'Abhishek')}, Last: {profile.get('last_name', 'Kumar')})",
-            f"Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Mobile: {profile.get('mobile', '+91-9431853882')}",
+            f"Primary Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Primary Mobile: {profile.get('mobile', '+91-9431853882')}",
+            f"Alternate Email: {profile.get('alternate_email', 'abhirajaryan1015@gmail.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '8986136031')}",
+            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/')}",
+            f"GitHub Profile URL: {profile.get('github', 'https://github.com/abhish12345')}",
+            f"Portfolio Website URL: {profile.get('portfolio', 'https://abhi-portfolio-green.vercel.app/')}",
             f"Role: {profile.get('role', 'AI/ML Engineer')}",
             f"Total Experience: {profile.get('total_experience', '2.5+ years')} (Relevant in AI/ML: {profile.get('relevant_experience', '2 years')})",
             f"Current CTC: {profile.get('current_ctc', '5.19 LPA')} | Expected CTC: {profile.get('expected_ctc', '8.50 LPA')} (Negotiable: Yes)",
@@ -109,7 +113,28 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
                 return str(rule["numeric_answer"])
             return str(rule.get("answer", ""))
 
-    # 2. Name & Contact Info
+    # 2. Name & Contact Info (Alternate fields checked before generic)
+    if any(k in q_lower for k in [
+        "alternate email", "alternative email", "secondary email", "alternate mail", "alternative mail",
+        "second email", "secondary mail", "other email", "other mail", "backup email"
+    ]):
+        return candidate.get("alternate_email", "abhirajaryan1015@gmail.com")
+
+    if any(k in q_lower for k in [
+        "alternate mobile", "alternate phone", "alternate contact", "alternative mobile", "alternative phone",
+        "secondary mobile", "secondary phone", "secondary contact", "second mobile", "second phone", "second contact",
+        "other mobile", "other phone", "other contact", "emergency contact", "emergency mobile", "emergency phone"
+    ]):
+        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "8986136031"))
+        return re.sub(r"\D", "", alt_mob)[-10:]
+
+    if any(k in q_lower for k in ["linkedin"]):
+        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    if any(k in q_lower for k in ["github", "git repo"]):
+        return candidate.get("github", "https://github.com/abhish12345")
+    if any(k in q_lower for k in ["portfolio", "website", "personal link", "personal site"]):
+        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+
     if any(k in q_lower for k in ["first name", "given name"]):
         return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
     if any(k in q_lower for k in ["last name", "family name", "surname"]):
@@ -124,12 +149,6 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         if any(w in q_lower for w in ["digit", "10", "number"]):
             return re.sub(r"\D", "", mob)[-10:]
         return mob
-    if any(k in q_lower for k in ["linkedin"]):
-        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
-    if any(k in q_lower for k in ["github"]):
-        return candidate.get("github", "https://github.com/abhish12345")
-    if any(k in q_lower for k in ["portfolio", "website", "personal link"]):
-        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
 
     # 3. Ex-Employee & Previous Employment with Organization
     if any(k in q_lower for k in [
@@ -308,7 +327,11 @@ def generate_ai_screening_answer(
             )
             if resp.status_code == 200:
                 answer = resp.json().get("response", "").strip().strip('"').strip("'")
-                if answer and len(answer) >= 1:
+                negative_phrases = [
+                    "knowledge base", "not provided", "not mentioned", "not available",
+                    "not specified", "no linkedin", "no alternate", "no github", "unknown"
+                ]
+                if answer and not any(neg in answer.lower() for neg in negative_phrases):
                     return answer
         except Exception:
             # Model offline, timeout, or network error -> seamlessly fall back to word-based engine
@@ -544,6 +567,84 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
     }""", candidate)
 
 
+def _check_naukri_limit_reached(page: Page) -> tuple[bool, str]:
+    """
+    Check if Naukri's daily application limit or form fill limit has been exceeded.
+    Returns (is_limited, reason_message).
+    """
+    limit_selectors = [
+        "div:has-text('daily application limit')",
+        "div:has-text('maximum application limit')",
+        "div:has-text('quota exhausted')",
+        "div:has-text('quota exceeded')",
+        "div:has-text('limit exceeded')",
+        "div:has-text('limit reached')",
+        "div:has-text('form fill limit')",
+        "div:has-text('daily limit')",
+        "div:has-text('reached your daily')",
+        "div:has-text('exceeded your daily')",
+        "div:has-text('exceeded the maximum')",
+        "div:has-text('apply limit exceeded')",
+        "p:has-text('daily application limit')",
+        "p:has-text('limit exceeded')",
+        "p:has-text('reached your daily')",
+        "span:has-text('daily application limit')",
+        "span:has-text('limit exceeded')",
+        "[class*='limit-exceeded']",
+        "[class*='limitExceeded']",
+        "[class*='quota-exhausted']",
+        "[class*='daily-limit']",
+    ]
+
+    for sel in limit_selectors:
+        try:
+            el = page.query_selector(sel)
+            if el and el.is_visible():
+                txt = el.inner_text().strip()
+                if txt and len(txt) < 200:
+                    return True, f"Naukri application limit reached: {txt}"
+                return True, "Daily apply / form fill limit reached on Naukri"
+        except Exception:
+            pass
+
+    # Check chatbot messages and notification containers
+    try:
+        bot_msgs = page.query_selector_all(".chatbot_Drawer .botMsg, .botMsg, [class*='bot-message'], [class*='server-err'], .toast, .err-msg")
+        for bm in bot_msgs:
+            if bm.is_visible():
+                txt = bm.inner_text().strip().lower()
+                if any(w in txt for w in [
+                    "limit exceeded", "limit reached", "daily limit", "daily application limit",
+                    "quota exhausted", "quota exceeded", "form fill limit", "reached your daily",
+                    "maximum application limit", "exceeded your daily", "apply limit"
+                ]):
+                    return True, f"Naukri screening bot limit reached: {bm.inner_text().strip()}"
+    except Exception:
+        pass
+
+    # Check entire page text for explicit limit phrases
+    try:
+        body_text = page.inner_text("body").lower()
+        limit_phrases = [
+            "daily application limit reached",
+            "daily application limit exceeded",
+            "you have reached your daily",
+            "you have exceeded your daily",
+            "maximum application limit reached",
+            "form fill limit exceeded",
+            "daily apply limit exceeded",
+            "application quota exhausted",
+            "application limit exceeded",
+        ]
+        for phrase in limit_phrases:
+            if phrase in body_text:
+                return True, f"Naukri application limit exceeded: {phrase.title()}"
+    except Exception:
+        pass
+
+    return False, ""
+
+
 def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str = "", ollama_model: str = "") -> dict:
     """
     Apply to a Naukri job:
@@ -570,6 +671,13 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
 
         page.goto(url, wait_until="domcontentloaded", timeout=35000)
         time.sleep(random.uniform(2.0, 3.0))
+
+        # Check if daily application limit is reached on page
+        is_limited, limit_reason = _check_naukri_limit_reached(page)
+        if is_limited:
+            result["status"]  = "limit_reached"
+            result["message"] = limit_reason
+            return result
 
         # Extract full job description and recruiter contact details from page
         try:
@@ -678,16 +786,11 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             result["message"] = "Applied successfully via 1-click apply"
             return result
 
-        # Check if daily application limit is reached
-        limit_msg = page.query_selector(
-            "div:has-text('daily application limit'), "
-            "div:has-text('maximum application limit'), "
-            "div:has-text('quota exhausted'), "
-            "[class*='limit-exceeded']"
-        )
-        if limit_msg:
+        # Check if daily application / form fill limit is reached
+        is_limited, limit_reason = _check_naukri_limit_reached(page)
+        if is_limited:
             result["status"]  = "limit_reached"
-            result["message"] = "Daily apply limit reached on Naukri (max 50/day)"
+            result["message"] = limit_reason
             return result
 
         # Check if Screening Questionnaire or Chatbot opened
@@ -705,6 +808,14 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     if turn > 0:
                         chatbot_solved = True
                     break
+
+                # Check if limit reached during screening form
+                is_limited, limit_reason = _check_naukri_limit_reached(page)
+                if is_limited:
+                    result["status"]  = "limit_reached"
+                    result["message"] = limit_reason
+                    _close_any_modal(page)
+                    return result
 
                 # Check what question was asked by the chatbot
                 bot_msgs = page.query_selector_all(".chatbot_Drawer .botMsg, .botMsg, [class*='quest-text'], [class*='question-text']")
@@ -787,6 +898,14 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         _js_click_el(page, send_btn)
                     time.sleep(random.uniform(2.5, 3.5))
 
+                # Check if limit exceeded after sending answer
+                is_limited, limit_reason = _check_naukri_limit_reached(page)
+                if is_limited:
+                    result["status"]  = "limit_reached"
+                    result["message"] = limit_reason
+                    _close_any_modal(page)
+                    return result
+
                 # Check if succeeded
                 confirmed = False
                 for b in page.query_selector_all(".already-applied, [class*='already-applied']"):
@@ -826,6 +945,13 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     apply_btn_still_there = b
                     break
 
+        # Check if daily limit reached before marking failure
+        is_limited, limit_reason = _check_naukri_limit_reached(page)
+        if is_limited:
+            result["status"]  = "limit_reached"
+            result["message"] = limit_reason
+            return result
+
         if post_applied or success_msg:
             result["status"]  = "applied"
             result["message"] = "Successfully applied via Naukri"
@@ -840,6 +966,11 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             result["message"] = "Application incomplete — screening questions required manual response"
 
     except Exception as e:
+        is_limited, limit_reason = _check_naukri_limit_reached(page)
+        if is_limited:
+            result["status"]  = "limit_reached"
+            result["message"] = limit_reason
+            return result
         result["status"]  = "failed"
         result["message"] = str(e)[:200]
         _close_any_modal(page)

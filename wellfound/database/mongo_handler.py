@@ -65,11 +65,14 @@ class WellfoundMongoHandler:
     def clean_false_already_applied(self):
         """Clean up records falsely marked as already_applied due to navbar 'Applied' link."""
         try:
-            res = self.applied.delete_many({"status": "already_applied", "message": "Already applied"})
+            res = self.applied.delete_many({
+                "status": "already_applied",
+                "message": {"$regex": "^Already applied", "$options": "i"}
+            })
             if res.deleted_count > 0:
                 print(f"[WF MongoDB] 🧹 Cleaned {res.deleted_count} false 'already applied' entries for retry")
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[WF MongoDB] ⚠️ Error cleaning false already applied: {e}")
 
     # ── Applied ──────────────────────────────────────────────────
     def save_application(self, result: dict) -> bool:

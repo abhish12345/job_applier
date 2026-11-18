@@ -87,9 +87,11 @@ class NaukriConfig:
     YOUR_EXPERIENCE       = os.getenv("YOUR_EXPERIENCE", "2.5 years")
     RELEVANT_EXPERIENCE   = os.getenv("RELEVANT_EXPERIENCE", "2 years")
     YOUR_MOBILE           = os.getenv("YOUR_MOBILE", "+91-9431853882")
-    YOUR_LINKEDIN         = os.getenv("YOUR_LINKEDIN", "")
-    YOUR_GITHUB           = os.getenv("YOUR_GITHUB", "")
-    YOUR_PORTFOLIO        = os.getenv("YOUR_PORTFOLIO", "")
+    YOUR_ALTERNATE_MOBILE = os.getenv("YOUR_ALTERNATE_MOBILE", "8986136031")
+    YOUR_ALTERNATE_EMAIL  = os.getenv("YOUR_ALTERNATE_EMAIL", "abhirajaryan1015@gmail.com")
+    YOUR_LINKEDIN         = os.getenv("YOUR_LINKEDIN", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+    YOUR_GITHUB           = os.getenv("YOUR_GITHUB", "https://github.com/abhish12345")
+    YOUR_PORTFOLIO        = os.getenv("YOUR_PORTFOLIO", "https://abhi-portfolio-green.vercel.app/")
     RESUME_PATH           = os.getenv("RESUME_PATH", "assets/Abhishek_Kumar.pdf")
 
     # Compensation & Availability

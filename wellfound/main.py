@@ -15,6 +15,8 @@ Usage:
 """
 
 import sys
+import os
+import re
 import time
 import random
 from datetime import datetime, timedelta, timezone
@@ -32,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 from wellfound.config import WellfoundConfig as Config
 from wellfound.session.session_manager import get_authenticated_browser
-from wellfound.scraper.job_scraper import scrape_wellfound_jobs
+from wellfound.scraper.job_scraper import scrape_wellfound_jobs, _parse_experience
 from wellfound.scraper.auto_apply import auto_apply_to_job
 from wellfound.database.mongo_handler import WellfoundMongoHandler
 
@@ -80,21 +82,75 @@ def is_job_relevant(job: dict) -> tuple[bool, str]:
     Filter job by keyword relevance and experience range.
     Returns (is_relevant, reason).
     """
-    text = (
-        (job.get("title") or "") + " " +
-        (job.get("description") or "")
-    ).lower()
+    title = (job.get("title") or "").strip()
+    desc = (job.get("description") or "").strip()
+    title_lower = title.lower()
+    desc_snippet = desc[:2000].lower()
+    full_text = f"{title} {desc}".lower()
 
-    # Keyword check
-    matched = [kw for kw in Config.TARGET_ROLE_KEYWORDS if kw.lower() in text]
+    # 1. Target keyword check
+    matched = [kw for kw in Config.TARGET_ROLE_KEYWORDS if kw.lower() in full_text]
     if not matched:
         return False, "No target keywords matched"
 
-    # Experience check
-    min_exp = job.get("min_exp", 0)
-    max_exp = job.get("max_exp", 99)
+    # 2. Seniority exclusion check (when candidate targets <= 3 years)
+    if Config.MAX_TARGET_EXPERIENCE <= 3.0:
+        senior_indicators = [
+            "senior", "sr.", "sr ", "lead", "principal", "staff",
+            "director", "vp", "head of", "chief", "architect", "manager",
+            "founding", "experienced"
+        ]
+        junior_indicators = ["junior", "jr", "intern", "associate", "entry", "fresher", "new grad", "trainee"]
+
+        has_junior = any(
+            re.search(r'\b' + re.escape(ind) + r'\b', title_lower)
+            for ind in junior_indicators
+        )
+        has_senior_title = any(
+            re.search(r'\b' + re.escape(ind) + r'\b', title_lower)
+            for ind in senior_indicators
+        )
+        if has_senior_title and not has_junior:
+            return False, f"Senior role title excluded for {Config.MIN_TARGET_EXPERIENCE:.0f}-{Config.MAX_TARGET_EXPERIENCE:.0f}y: '{title}'"
+
+        # Check description opening for senior role declarations
+        desc_senior_patterns = [
+            r'(?:looking for|seeking|hiring|need|want)\s+(?:an?\s+)?(?:senior|sr\.?|lead|principal|staff|founding|experienced)\s+(?:[\w\s]{0,25})?(?:engineer|developer|scientist)',
+            r'(?:as\s+(?:our|a)\s+)(?:senior|sr\.?|lead|principal|staff|founding)\s+(?:[\w\s]{0,25})?(?:engineer|developer|scientist)',
+            r'(?:role|position|level)\s*(?::|\bis\b)\s*(?:senior|sr\.?|lead|principal|staff|mid-senior)',
+            r'\bsenior-level\b',
+            r'\bmid-to-senior\b',
+            r'\bmid-senior\b',
+        ]
+        for pat in desc_senior_patterns:
+            m = re.search(pat, desc_snippet)
+            if m and not has_junior:
+                return False, f"Senior declaration in description: '{m.group(0)}'"
+
+    # 3. Experience check
+    min_exp_raw = job.get("min_exp")
+    max_exp_raw = job.get("max_exp")
+    try:
+        min_exp = float(min_exp_raw) if min_exp_raw is not None else 0.0
+    except (ValueError, TypeError):
+        min_exp = 0.0
+    try:
+        max_exp = float(max_exp_raw) if max_exp_raw is not None else 99.0
+    except (ValueError, TypeError):
+        max_exp = 99.0
+
+    # Always parse description experience to catch requirements that GraphQL omitted or defaulted to 0
+    parsed_min, parsed_max = _parse_experience(f"{title}\n{desc}")
+    if parsed_min > 0.0:
+        min_exp = max(min_exp, parsed_min)
+    if parsed_max < 99.0:
+        max_exp = min(max_exp, parsed_max)
+
     if min_exp > Config.MAX_TARGET_EXPERIENCE:
-        return False, f"Min exp {min_exp}y > target {Config.MAX_TARGET_EXPERIENCE}y"
+        return False, f"Min exp {min_exp:.0f}y > target max {Config.MAX_TARGET_EXPERIENCE:.0f}y"
+
+    if max_exp < Config.MIN_TARGET_EXPERIENCE:
+        return False, f"Max exp {max_exp:.0f}y < target min {Config.MIN_TARGET_EXPERIENCE:.0f}y"
 
     return True, f"Matched: {matched[:3]}"
 
@@ -195,7 +251,7 @@ def run_pipeline():
         already_done = len(relevant_ids.intersection(already_applied_ids))
         pending_new  = len(relevant) - already_done
 
-        print(f"[Filter] 🎯 {len(relevant)} jobs match your profile keywords ({skipped} skipped)")
+        print(f"[Filter] 🎯 {len(relevant)} jobs match your profile & {Config.MIN_TARGET_EXPERIENCE:.0f}-{Config.MAX_TARGET_EXPERIENCE:.0f}y experience range ({skipped} skipped)")
         print(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
 
         # ── STEP 3: Auto-Apply (native Wellfound) ────────────────

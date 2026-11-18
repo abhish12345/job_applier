@@ -197,8 +197,11 @@ def run_pipeline():
         "first_name":            Config.YOUR_NAME.split()[0] if Config.YOUR_NAME else "Abhishek",
         "last_name":             Config.YOUR_NAME.split()[-1] if len(Config.YOUR_NAME.split()) > 1 else "Kumar",
         "email":                 getattr(Config, "SMTP_EMAIL", "abhishekkumarnwd71@gmail.com"),
+        "alternate_email":       getattr(Config, "YOUR_ALTERNATE_EMAIL", "abhirajaryan1015@gmail.com"),
         "mobile":                Config.YOUR_MOBILE,
         "phone":                 Config.YOUR_MOBILE,
+        "alternate_mobile":      getattr(Config, "YOUR_ALTERNATE_MOBILE", "8986136031"),
+        "alternate_phone":       getattr(Config, "YOUR_ALTERNATE_MOBILE", "8986136031"),
         "role":                  Config.YOUR_ROLE,
         "skills":                Config.YOUR_SKILLS,
         "exp":                   Config.YOUR_EXPERIENCE,
@@ -287,6 +290,7 @@ def run_pipeline():
         pending = [j for j in jobs_to_apply
                    if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
 
+        limit_reached_flag = False
         if pending:
             print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining)")
             p2, browser2, context2, page2 = get_authenticated_browser(headless=Config.HEADLESS)
@@ -316,22 +320,35 @@ def run_pipeline():
                             if db.save_email(rec):
                                 print(f"[Apply] 📧 Discovered recruiter email: {em}")
 
-                        if result["status"] == "applied":
-                            print(f"[Apply] ✅ Applied: {result['message']}")
+                        status = result.get("status", "")
+                        msg = result.get("message", "")
+                        is_limit = (
+                            status in ("limit_reached", "limit_exceeded")
+                            or "limit" in status.lower()
+                            or any(w in msg.lower() for w in [
+                                "limit reached", "limit exceed", "daily limit", "quota exhaust",
+                                "quota exceed", "maximum application limit", "form fill limit"
+                            ])
+                        )
+
+                        if status == "applied":
+                            print(f"[Apply] ✅ Applied: {msg}")
                             applied_count += 1
-                        elif result["status"] == "external_ats":
-                            print(f"[Apply] 🔗 External ATS → {result['message'][:80]}")
+                        elif status == "external_ats":
+                            print(f"[Apply] 🔗 External ATS → {msg[:80]}")
                             external_count += 1
-                        elif result["status"] == "limit_reached":
-                            print(f"\n[Apply] 🛑 {result['message']}")
-                            print("[Apply] Daily application quota reached on Naukri. Stopping batch for today.")
+                        elif is_limit:
+                            print(f"\n[Apply] 🛑 APPLICATION / FORM FILL LIMIT REACHED: {msg}")
+                            print("[Apply] Daily application / form fill limit exceeded on Naukri. Stopping apply batch.")
+                            limit_reached_flag = True
+                            apply_results.append(result)
                             break
-                        elif result["status"] == "already_applied":
+                        elif status == "already_applied":
                             print(f"[Apply] ⏭️  Already applied — skipping")
-                        elif result["status"] == "closed":
-                            print(f"[Apply] 🔒 Job Closed — {result['message']}")
+                        elif status == "closed":
+                            print(f"[Apply] 🔒 Job Closed — {msg}")
                         else:
-                            print(f"[Apply] ❌ Failed: {result['message']}")
+                            print(f"[Apply] ❌ Failed: {msg}")
 
                         apply_results.append(result)
                     except Exception as loop_err:
@@ -344,6 +361,20 @@ def run_pipeline():
                 p2.stop()
 
             print(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count}")
+
+            if limit_reached_flag:
+                elapsed = str(datetime.now(timezone.utc) - start_time).split(".")[0]
+                print("\n" + "=" * 60)
+                print("🛑 NAUKRI PIPELINE STOPPED: Daily apply / form fill limit exceeded")
+                print("=" * 60)
+                print(f"  Applied before limit : {applied_count}")
+                print(f"  External ATS         : {external_count}")
+                print(f"  Time Elapsed         : {elapsed}")
+                print("  Daily limit exceeded on Naukri. Halting entire pipeline.")
+                print("  Please resume tomorrow after Naukri resets your daily quota.")
+                print("=" * 60)
+                db.close()
+                return
         else:
             print("[Apply] ✅ All relevant jobs already applied or on cooldown!")
     elif not Config.AUTO_APPLY:

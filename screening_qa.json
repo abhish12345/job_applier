@@ -27,7 +27,7 @@
     "serving_notice": true,
     "having_pf": true,
     "is_ex_employee": false,
-    "key_skills": "Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB"
+    "key_skills": "Python, Machine Learning, Deep Learning, Computer Vision, OpenCV, Image Processing, YOLO, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Cloud Deployment (AWS, Azure), Databricks, SQL, MongoDB"
   },
   "keyword_qa_rules": [
     {
@@ -529,6 +529,7 @@
         "vector database",
         "prompt engineering"
       ],
+      "numeric_answer": "2.5",
       "answer": "Yes, built and deployed end-to-end GenAI solutions, LLM agents, and RAG pipelines using LangChain and FastAPI."
     },
     {
@@ -542,6 +543,7 @@
         "fastapi",
         "container"
       ],
+      "numeric_answer": "2.5",
       "answer": "Yes, experienced in containerizing and deploying scalable ML models with Docker, FastAPI, and CI/CD."
     },
     {
@@ -553,6 +555,7 @@
         "object detection",
         "image processing"
       ],
+      "numeric_answer": "2.5",
       "answer": "Yes, experienced in building and deploying Computer Vision models using PyTorch, OpenCV, and YOLO."
     },
     {
@@ -565,6 +568,7 @@
         "transformers",
         "huggingface"
       ],
+      "numeric_answer": "2.5",
       "answer": "Yes, extensive hands-on experience with Python, PyTorch, and deep learning architectures."
     },
     {
@@ -575,6 +579,7 @@
         "cloud",
         "gcp"
       ],
+      "numeric_answer": "2.5",
       "answer": "Yes, hands-on experience deploying containerized applications and pipelines on AWS & Azure."
     },
     {

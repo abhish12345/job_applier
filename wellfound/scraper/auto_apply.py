@@ -23,6 +23,7 @@ Key Features:
 """
 
 import sys
+import re
 import time
 import random
 import json
@@ -90,7 +91,8 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
             f"Shift Flexibility: Yes, comfortable in flexible shifts | Weekend Support: Yes, available for on-call",
             f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
             f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
-            f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB')}",
+            f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Computer Vision, OpenCV, Image Processing, YOLO, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Cloud Deployment (AWS, Azure), Databricks, SQL, MongoDB')}",
+            "Skill Experience Breakdown: 2.5 years in Computer Vision, Image Processing, OpenCV, YOLO, AI, Machine Learning, Deep Learning, LLMs, RAG, GenAI, Python, FastAPI, and Cloud Deployment (AWS, Azure, Docker, MLOps). 1.5 years in any other secondary technical skill (such as C++, Java, etc.). Never answer No to 'how many years / how much experience' skill questions.",
             f"Provident Fund (PF): Yes, having PF in current company with active UAN",
             f"Ex-Employee Status: No, not an ex-employee or former employee of the hiring company",
             f"Background Verification: Clean legal record, authorized to work in India",
@@ -102,14 +104,47 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
     return _SCREENING_DATA_CACHE
 
 
+def _resolve_skill_experience(q_lower: str) -> str | None:
+    """
+    Return '2.5' for Computer Vision / Image Processing / AI / ML / Python / Cloud Deployment,
+    or '1.5' for any other skill when asked for years/experience duration.
+    """
+    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer"]):
+        return None
+    asks_duration = any(w in q_lower for w in [
+        "how many", "how much", "years", "yrs", "in year", "number of year",
+        "duration", "experience in", "experience with", "exp in", "exp with",
+    ])
+    if not asks_duration:
+        return None
+    if any(t in q_lower for t in ["total experience", "total exp", "overall experience", "relevant exp", "relevant experience"]):
+        return None
+    core_phrases = [
+        "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
+        "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
+        "llm", "rag", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
+        "tensorflow", "scikit-learn", "data science", "neural network", "agentic",
+        "python", "fastapi", "flask", "django", "cloud", "deployment", "aws", "azure",
+        "gcp", "docker", "kubernetes", "mlops", "ci/cd", "databricks", "pyspark", "sql", "mongodb",
+    ]
+    is_core = any(p in q_lower for p in core_phrases) or any(
+        re.search(r"\b" + re.escape(tok) + r"\b", q_lower) for tok in ["ai", "ml", "cv", "dl", "nlp", "ocr"]
+    )
+    return "2.5" if is_core else "1.5"
+
+
 def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> str:
     """
     Deterministic word-based screening answer engine (used directly and as safe fallback).
     Evaluates screening_qa.json rules first, then core candidate rules and tech rules.
     """
     q_lower = clean_q.lower()
+    skill_yrs = _resolve_skill_experience(q_lower)
+    if skill_yrs is not None:
+        return skill_yrs
+
     rules, _, _ = _load_screening_knowledge_base()
-    needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in year", "in days"])
+    needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in lakh", "lakh", "in year", "in days", "how many", "how much", "years", "yrs"])
 
     # 1. Check keyword rules from screening_qa.json
     for rule in rules:
@@ -363,6 +398,10 @@ def _generate_ai_screening_answer(
     clean_q = question.strip()
     if not clean_q:
         return "Yes"
+
+    skill_yrs = _resolve_skill_experience(clean_q.lower())
+    if skill_yrs is not None:
+        return skill_yrs
 
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding
     if ollama_base and ollama_model:

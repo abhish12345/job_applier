@@ -84,7 +84,8 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
             f"Shift Flexibility: Yes, comfortable in flexible shifts | Weekend Support: Yes, available for on-call",
             f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
             f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
-            f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Databricks, SQL, MongoDB')}",
+            f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Computer Vision, OpenCV, Image Processing, YOLO, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Cloud Deployment (AWS, Azure), Databricks, SQL, MongoDB')}",
+            "Skill Experience Breakdown: 2.5 years in Computer Vision, Image Processing, OpenCV, YOLO, AI, Machine Learning, Deep Learning, LLMs, RAG, GenAI, Python, FastAPI, and Cloud Deployment (AWS, Azure, Docker, MLOps). 1.5 years in any other secondary technical skill (such as C++, Java, etc.). Never answer No to 'how many years / how much experience' skill questions.",
             f"Provident Fund (PF): Yes, having PF in current company with active UAN",
             f"Ex-Employee Status: No, not an ex-employee or former employee of the hiring company",
             f"Background Verification: Clean legal record, authorized to work in India",
@@ -96,14 +97,55 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
     return _SCREENING_DATA_CACHE
 
 
+CORE_2_5_SKILL_PHRASES = [
+    "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
+    "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
+    "llm", "rag", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
+    "tensorflow", "scikit-learn", "data science", "neural network", "agentic",
+    "python", "fastapi", "flask", "django", "cloud", "deployment", "aws", "azure",
+    "gcp", "docker", "kubernetes", "mlops", "ci/cd", "databricks", "pyspark", "sql", "mongodb",
+]
+CORE_2_5_SHORT_TOKENS = ["ai", "ml", "cv", "dl", "nlp", "ocr"]
+
+
+def _resolve_skill_experience(q_lower: str) -> str | None:
+    """
+    When asked for years/duration of experience in a skill:
+    - Core skills (Computer Vision, Image Processing, AI/ML, Python, Cloud/Deployment) -> '2.5'
+    - Any other skill (e.g. C++, Java, Go, etc.) -> '1.5'
+    Returns None if the question is not asking for experience years/duration.
+    """
+    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer", "ctc"]):
+        return None
+    asks_duration = any(w in q_lower for w in [
+        "how many", "how much", "years", "yrs", "in year", "number of year",
+        "duration", "experience in", "experience with", "exp in", "exp with",
+    ])
+    if not asks_duration:
+        return None
+    if any(t in q_lower for t in ["total experience", "total exp", "overall experience", "relevant exp", "relevant experience"]):
+        return None
+
+    is_core = any(p in q_lower for p in CORE_2_5_SKILL_PHRASES) or any(
+        re.search(r"\b" + re.escape(tok) + r"\b", q_lower) for tok in CORE_2_5_SHORT_TOKENS
+    )
+    return "2.5" if is_core else "1.5"
+
+
 def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> str:
     """
     Deterministic word-based screening answer engine (used directly and as safe fallback).
     Evaluates screening_qa.json rules first, then core candidate rules and tech rules.
     """
     q_lower = clean_q.lower()
+
+    # 0. Per-skill experience duration questions (e.g. "How many experience in OpenCV / C++?")
+    skill_yrs = _resolve_skill_experience(q_lower)
+    if skill_yrs is not None:
+        return skill_yrs
+
     rules, _, _ = _load_screening_knowledge_base()
-    needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in year", "in days"])
+    needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in lakh", "lakh", "in year", "in days", "how many", "how much", "years", "yrs"])
 
     # 1. Check keyword rules from screening_qa.json
     for rule in rules:
@@ -293,6 +335,11 @@ def generate_ai_screening_answer(
     if not clean_q:
         return "Yes"
 
+    # Deterministic per-skill experience duration (2.5 for CV/Image/AI/ML/Python/Cloud, 1.5 for others like C++)
+    skill_yrs = _resolve_skill_experience(clean_q.lower())
+    if skill_yrs is not None:
+        return skill_yrs
+
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding
     if ollama_base and ollama_model:
         try:
@@ -452,6 +499,11 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
                 const val = /in.*days/i.test(ctx) ? '30' : (c.notice_period || '30 days');
                 setVal(inp, val);
                 logs.push(`Filled Notice Period: ${val}`);
+            } else if (/(how.*many|how.*much|years?|yrs?|experience.*in|experience.*with|exp.*in)/i.test(ctx) && !/total.*exp|overall.*exp|relevant.*exp/i.test(ctx)) {
+                const isCore = /computer vision|opencv|image processing|yolo|object detection|machine learning|deep learning|genai|generative ai|llm|rag|python|fastapi|cloud|deployment|aws|azure|gcp|docker|pytorch|tensorflow|mlops|\\bai\\b|\\bml\\b|\\bcv\\b|\\bnlp\\b/i.test(ctx);
+                const yrVal = isCore ? '2.5' : '1.5';
+                setVal(inp, yrVal);
+                logs.push(`Filled Skill Experience: ${yrVal} for [${label || name}]`);
             } else if (/relevant.*(exp|year)/i.test(ctx)) {
                 setVal(inp, '2');
                 logs.push(`Filled Relevant Experience: 2 years`);
@@ -845,6 +897,18 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                             ".chatbot_Drawer .ssrc__label:has-text('1 Month'), .chatbot_Drawer label:has-text('1 Month'), "
                             ".chatbot_Drawer .ssrc__label:has-text('Immediate'), .chatbot_Drawer label:has-text('Immediate')"
                         )
+                    else:
+                        skill_yrs = _resolve_skill_experience(q_bot_lower)
+                        if skill_yrs == "2.5":
+                            for pat in ["2.5", "2-3", "2 to 3", "2+", "2"]:
+                                chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
+                                if chosen:
+                                    break
+                        elif skill_yrs == "1.5":
+                            for pat in ["1.5", "1-2", "1 to 2", "1"]:
+                                chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
+                                if chosen:
+                                    break
                     if not chosen:
                         chosen = page.query_selector(".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')")
                     if not chosen and radios:

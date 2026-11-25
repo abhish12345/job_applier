@@ -142,3 +142,6 @@ class NaukriMongoHandler:
             )
         except Exception as e:
             print(f"[Naukri MongoDB] log_sent_email error: {e}")
+
+    def close(self):
+        self.client.close()

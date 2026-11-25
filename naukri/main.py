@@ -251,20 +251,27 @@ def run_pipeline():
                 max_per_keyword=Config.MAX_POSTS_PER_KEYWORD,
                 pages_per_search=Config.PAGES_PER_SEARCH,
             )
-            # Save to MongoDB
+            # Filter before saving so >3y / senior / irrelevant jobs don't clutter naukri_scraped_jobs
             new_saved = 0
+            filtered_out = 0
             for j in scraped_jobs:
-                if db.save_job(j):
-                    new_saved += 1
-                if j.get("is_already_applied"):
-                    db.save_application({
-                        "job_id": j.get("job_id"),
-                        "title": j.get("title"),
-                        "company": j.get("company"),
-                        "status": "already_applied",
-                        "message": "Detected as already applied on Naukri search card",
-                    })
-            print(f"[Pipeline] 💾 {new_saved} new jobs saved to MongoDB (out of {len(scraped_jobs)} scraped)")
+                if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
+                    if db.save_job(j):
+                        new_saved += 1
+                    if j.get("is_already_applied"):
+                        db.save_application({
+                            "job_id": j.get("job_id"),
+                            "title": j.get("title"),
+                            "company": j.get("company"),
+                            "status": "already_applied",
+                            "message": "Detected as already applied on Naukri search card",
+                        })
+                else:
+                    filtered_out += 1
+            print(
+                f"[Pipeline] 💾 {new_saved} new relevant jobs saved to MongoDB "
+                f"(out of {len(scraped_jobs)} scraped, {filtered_out} filtered out)"
+            )
         finally:
             browser.close()
             playwright.stop()
@@ -274,15 +281,29 @@ def run_pipeline():
         scraped_jobs = list(db.jobs.find())
         print(f"[Pipeline] 📂 Loaded {len(scraped_jobs)} existing jobs from MongoDB backlog")
 
-    # ── STEP 2: Filter by Relevancy & Experience ─────────────────
+    # ── STEP 2: Filter by Relevancy & Experience + Cleanup ──────
     print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
     relevant = []
     skipped = 0
+    rejected_ids: list[str] = []
     for j in scraped_jobs:
         if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
             relevant.append(j)
         else:
             skipped += 1
+            if j.get("job_id"):
+                rejected_ids.append(j["job_id"])
+
+    if Config.SCRAPE_MODE:
+        rejected_ids.extend(
+            doc["job_id"]
+            for doc in db.jobs.find({})
+            if doc.get("job_id")
+            and not is_job_relevant(doc, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)
+        )
+    cleaned_count = db.clean_irrelevant_jobs(rejected_ids)
+    if cleaned_count:
+        print(f"[Filter] 🧹 Cleaned {cleaned_count} irrelevant/over-experience jobs from naukri_scraped_jobs")
 
     applied_cutoff = datetime.now(timezone.utc) - timedelta(days=Config.APPLY_COOLDOWN_DAYS)
     already_handled_ids = set(

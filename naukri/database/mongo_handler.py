@@ -62,6 +62,24 @@ class NaukriMongoHandler:
             query["job_id"] = {"$nin": list(applied_ids)}
         return list(self.jobs.find(query))
 
+    def clean_irrelevant_jobs(self, job_ids: list[str]) -> int:
+        """Remove unapplied rejected jobs from naukri_scraped_jobs so the backlog stays clean."""
+        if not job_ids:
+            return 0
+        try:
+            unique_ids = list({jid for jid in job_ids if jid})
+            if not unique_ids:
+                return 0
+            protected_ids = set(self.applied.distinct("job_id", {"job_id": {"$in": unique_ids}}))
+            to_delete = [jid for jid in unique_ids if jid not in protected_ids]
+            if not to_delete:
+                return 0
+            res = self.jobs.delete_many({"job_id": {"$in": to_delete}})
+            return res.deleted_count
+        except Exception as e:
+            print(f"[Naukri MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
+            return 0
+
     # ── Applied ──────────────────────────────────────────────────
     def save_application(self, result: dict) -> bool:
         """Record or update a job application result."""

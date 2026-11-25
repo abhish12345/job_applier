@@ -2,16 +2,16 @@
 
 An intelligent, multi-platform job application and recruitment outreach automation suite powered by **Local LLMs (Ollama)**, **Playwright**, and **MongoDB**. 
 
-It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, and **Naukri.com**:
-1. **Scraping**: Collects posts and job listings with anti-bot evasion across all three platforms.
-2. **Filtering**: Matches candidate keywords and enforces strict experience limits ($\le 3.0$ years) and posting freshness (e.g. last 15 days).
-3. **Native Auto-Apply**: Completes application modals on Wellfound and handles conversational chatbot questionnaires on Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers.
+It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, **Naukri.com**, and **Global Remote Radar** (Himalayas, Remotive, Jobicy, RemoteOK, HN Hiring):
+1. **Scraping & Public Feed Ingestion**: Collects posts and job listings with anti-bot evasion across LinkedIn, Wellfound, and Naukri, plus zero-login public JSON APIs in Remote Radar (no accounts or API keys required).
+2. **Filtering**: Matches candidate keywords, prioritizes global remote/contract/freelance roles in Remote Radar, and enforces strict experience limits ($\le 3.0$ years) and posting freshness (e.g. last 7–15 days).
+3. **Native Auto-Apply**: Completes application modals on Wellfound and handles conversational chatbot questionnaires on Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers (including per-skill experience rules and quota-exhaustion detection).
 4. **AI Screening Question Solver with Fallback**: Answers open-ended screening questions dynamically using Ollama AI, with built-in domain template fallbacks when AI is offline.
-5. **Email Extraction**: Discovers recruiter email addresses hidden inside job descriptions and postings.
+5. **Email Extraction & CSV Export**: Discovers recruiter/founder email addresses hidden inside job descriptions and postings, and exports external ATS / remote contract leads to CSV.
 6. **DNS & MX Verification**: Validates recipient mail servers in real time to prevent bounces.
-7. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized outreach emails via Ollama (`gemma3:27b`, `gpt-oss:20b`).
+7. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized outreach emails and automated follow-ups via Ollama (`gemma3:27b`, `gpt-oss:20b`).
 8. **SMTP Dispatch**: Sends personalized emails with attached PDF resumes and human-like delays.
-9. **Deduplication & Cooldown**: MongoDB tracks all past applications, external ATS links, and sent emails to prevent duplicate outreach.
+9. **Deduplication, Cooldown & Dashboard**: MongoDB tracks all past applications, external ATS links, and sent emails across all 4 engines, with a unified CLI pipeline dashboard.
 
 ---
 
@@ -23,14 +23,14 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
                                       │ / Role Slugs / Keywords│
                                       └───────────┬────────────┘
                                                   │
-                 ┌────────────────────────────────┼───────────────────────────────┐
-                 │                                │                               │
-                 ▼                                ▼                               ▼
-      [ LinkedIn Pipeline ]            [ Wellfound Pipeline ]             [ Naukri Pipeline ]
-     Scrapes recruiter posts          Extracts Apollo GraphQL            Scrapes search results
-     via Playwright session           from Next.js (__NEXT_DATA__)       with freshness & exp filters
-                 │                                │                               │
-                 └────────────────────────────────┼───────────────────────────────┘
+                 ┌──────────────────────────┬──────────────────────────┬──────────────────────────┐
+                 │                          │                          │                          │
+                 ▼                          ▼                          ▼                          ▼
+      [ LinkedIn Pipeline ]      [ Wellfound Pipeline ]       [ Naukri Pipeline ]     [ Remote Radar Pipeline ]
+     Scrapes recruiter posts    Extracts Apollo GraphQL      Scrapes search results   Queries 5 zero-login JSON
+     via Playwright session     from Next.js (__NEXT_DATA__) with freshness & exp     APIs (Himalayas, Remotive,
+                 │                          │                filters                  Jobicy, RemoteOK, HN)
+                 └──────────────────────────┴──────────────────────────┴──────────────────────────┘
                                                   │
                                                   ▼
                                       ┌────────────────────────┐
@@ -260,22 +260,28 @@ SMTP_PASSWORD=your_16_digit_app_password
 
 # ─── WELLFOUND CONFIGURATION ──────────────────────────────
 WELLFOUND_ROLE_SLUGS=machine-learning-engineer,ai-engineer,artificial-intelligence-engineer,deep-learning,computer-vision,natural-language-processing,data-scientist,data-engineer,analytics-engineer,python-developer,backend-engineer,software-engineer
-WELLFOUND_LOCATION=remote
+WELLFOUND_LOCATION=india,bangalore,noida,gurgaon,hyderabad,remote
 WF_SCRAPE_MODE=true             # true = live scrape, false = DB backlog apply
 WF_HEADLESS=false               # false = visible browser, true = headless background
-WF_EXPERIENCE_RANGE=0-2         # Target min-max years (or WF_MIN_EXPERIENCE / WF_MAX_EXPERIENCE)
+WF_EXPERIENCE_RANGE=0-3         # Target min-max years (or WF_MIN_EXPERIENCE / WF_MAX_EXPERIENCE)
 WF_AUTO_APPLY=true              # Automatically submit Wellfound modal applications
 WF_MAX_APPLIES_PER_DAY=120      # Rolling 24-hour application cap
 
 # ─── NAUKRI CONFIGURATION ─────────────────────────────────
 NAUKRI_KEYWORDS=machine learning engineer,artificial intelligence engineer,ai engineer,deep learning,ml engineer,deep learning engineer,python engineer
 NAUKRI_LOCATIONS=               # Empty or "all" for Global/Worldwide search
-NAUKRI_FRESHNESS_DAYS=15        # Filter jobs posted in last 15 days (0 = all time)
-NAUKRI_MAX_TARGET_EXPERIENCE=2  # Maximum experience threshold in years
+NAUKRI_FRESHNESS_DAYS=7         # Filter jobs posted in last 7 days (0 = all time)
+NAUKRI_MAX_TARGET_EXPERIENCE=3  # Maximum experience threshold in years
 NAUKRI_SCRAPE_MODE=true         # true = scrape + apply, false = DB backlog apply
 NAUKRI_AUTO_APPLY=true          # Native 1-click apply + screening chatbot solver
 NAUKRI_HEADLESS=false           # Visible browser (Safe from Akamai WAF 403 block)
 NAUKRI_MAX_APPLIES_PER_DAY=100  # Daily application cap
+
+# ─── GLOBAL REMOTE / CONTRACT / FREELANCE RADAR ────────────
+RR_SOURCES=himalayas,remotive,jobicy,remoteok,hn_hiring
+RR_SCRAPE_MODE=true             # true = fetch public APIs + email, false = DB backlog
+RR_CONTRACT_FIRST=true          # Prioritize contract/freelance/consulting roles
+RR_MAX_TARGET_EXPERIENCE=3      # Maximum experience threshold in years
 ```
 
 ### 3. Add Your Resume
@@ -313,6 +319,9 @@ python naukri\tools\save_session.py
 ```
 A visible browser window opens at the Naukri login page. Enter your credentials or mobile OTP. Once your dashboard loads, cookies are automatically saved to `naukri/session/naukri_cookies.json`.
 
+### Remote Radar Setup (No Account Required)
+No accounts, logins, cookies, or API keys are needed for **Remote Radar**. It queries 5 free public JSON APIs directly (**Himalayas**, **Remotive**, **Jobicy**, **RemoteOK**, and **Hacker News Who is Hiring**), and only uses your existing `.env` SMTP and Ollama configuration when sending personalized outreach emails.
+
 ---
 
 ## 🚀 Daily Usage
@@ -338,8 +347,24 @@ python wellfound\main.py
 ```bash
 python naukri\main.py
 ```
-- **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching jobs worldwide across target keywords with the 15-day freshness filter and experience threshold, uses multi-tier already-applied detection, auto-solves screening chatbots, applies natively with your uploaded resume, halts cleanly if daily form-fill limits are hit, and extracts recruiter emails.
+- **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching jobs worldwide across target keywords with the 7-day freshness filter and experience threshold, uses multi-tier already-applied detection, auto-solves screening chatbots (with per-skill `2.5y`/`1.5y` experience rules), applies natively with your uploaded resume, halts cleanly on `"your daily quota is expired"` / form-fill limits, and extracts recruiter emails.
 - **Backlog Apply (`NAUKRI_SCRAPE_MODE=false`)**: Applies directly to saved jobs stored in MongoDB.
+
+### Running Global Remote Radar
+
+```bash
+python remote_radar\main.py
+```
+- **Public API Fetch & Outreach (`RR_SCRAPE_MODE=true`)**: Queries Himalayas, Remotive, Jobicy, RemoteOK, and HN Hiring (no login or API key required), filters by title relevance and `RR_MAX_TARGET_EXPERIENCE`, prioritizes remote/contract/freelance roles (`RR_CONTRACT_FIRST=true`), exports leads to `exports/remote_contract_jobs.csv`, verifies MX records, and sends tailored Ollama cold emails via SMTP.
+- **Backlog Mode (`RR_SCRAPE_MODE=false`)**: Skips public API fetching and processes un-contacted Remote Radar leads already stored in MongoDB (`rr_scraped_jobs`).
+
+### Shared Tools (Dashboard, ATS Export & Follow-Ups)
+
+```bash
+python tools\dashboard.py            # Unified MongoDB pipeline & quota dashboard across all 4 engines
+python tools\export_external_ats.py  # Export external ATS apply links from Wellfound & Naukri to CSV
+python tools\follow_up.py            # Automated 1st & 2nd follow-up emails (dry-run preview supported)
+```
 
 ---
 
@@ -353,12 +378,12 @@ python naukri\main.py
 | `MAX_POSTS_PER_SEARCH` | Max posts to inspect per query | `100` |
 | **Wellfound** | | |
 | `WELLFOUND_ROLE_SLUGS` | Comma-separated Wellfound `/role/r/<slug>` targets | 12 verified AI/ML/Data/SWE slugs |
-| `WELLFOUND_LOCATION` | Location slug (`remote`, `india`, `bengaluru`, etc.) | `india` |
+| `WELLFOUND_LOCATION` | Comma-separated location slugs (`india,bangalore,noida,gurgaon,hyderabad,remote`) | `india` |
 | `WF_SCRAPE_MODE` | Wellfound mode toggle (`true` = scrape, `false` = DB backlog apply) | `true` |
 | `WF_HEADLESS` | Wellfound browser mode (`false` = visible, `true` = headless) | `true` (`HEADLESS`) |
-| `WF_EXPERIENCE_RANGE` | Target experience range (`0-2`, `0-3`), or `WF_MIN_EXPERIENCE` / `WF_MAX_EXPERIENCE` | `0.0`–`3.0` |
+| `WF_EXPERIENCE_RANGE` | Target experience range (`0-2`, `0-3`), or `WF_MIN_EXPERIENCE` / `WF_MAX_EXPERIENCE` | `0-3` |
 | `WF_AUTO_APPLY` | Enable native Wellfound application submission | `true` |
-| `WF_MAX_APPLIES_PER_DAY` | Rolling 24-hour safety cap for native Wellfound applications | `40` |
+| `WF_MAX_APPLIES_PER_DAY` | Rolling 24-hour safety cap for native Wellfound applications | `120` |
 | `WF_APPLY_NOTE_MAX_WORDS` | Max word count for AI intro note | `80` |
 | `WF_APPLY_COOLDOWN_DAYS` | Cooldown period before re-applying to the same Wellfound job | `30` |
 | **Naukri.com** | | |
@@ -366,10 +391,15 @@ python naukri\main.py
 | `NAUKRI_AUTO_APPLY` | Enable native 1-click apply and screening chatbot solver | `true` |
 | `NAUKRI_KEYWORDS` | Target search keywords | AI/ML/Python keywords |
 | `NAUKRI_LOCATIONS` | Locations to search (blank or `all` = Global / Worldwide) | `""` (Global) |
-| `NAUKRI_FRESHNESS_DAYS` | Filter for jobs posted in last N days (`0` = all time) | `15` |
+| `NAUKRI_FRESHNESS_DAYS` | Filter for jobs posted in last N days (`0` = all time) | `7` |
 | `NAUKRI_MAX_TARGET_EXPERIENCE`| Maximum allowed experience threshold in years | `3` |
 | `NAUKRI_HEADLESS` | Browser mode (`false` = visible Chrome to bypass Akamai WAF) | `false` |
-| `NAUKRI_MAX_APPLIES_PER_DAY` | Daily application limit | `40` |
+| `NAUKRI_MAX_APPLIES_PER_DAY` | Daily application limit | `100` |
+| **Remote Radar** | | |
+| `RR_SOURCES` | Comma-separated public JSON feeds (`himalayas,remotive,jobicy,remoteok,hn_hiring`) | All 5 feeds |
+| `RR_SCRAPE_MODE` | Remote Radar mode (`true` = fetch public APIs + email, `false` = DB backlog) | `true` |
+| `RR_CONTRACT_FIRST` | Prioritize contract, freelance, and consulting roles | `true` |
+| `RR_MAX_TARGET_EXPERIENCE` | Maximum allowed experience threshold in years | `3` |
 | **Screening & Compensation** | | |
 | `CURRENT_CTC` | Current compensation package | `5.19 LPA` |
 | `EXPECTED_CTC` | Desired compensation package | `8.50 LPA` |
@@ -384,15 +414,15 @@ python naukri\main.py
 | **General Safety & Cooldown** | | |
 | `EMAIL_COOLDOWN_DAYS` | Cooldown period before re-emailing the same address | `15` |
 | `APPLY_COOLDOWN_DAYS` | Cooldown period before re-applying to the same job/company | `30` |
-| `MAX_EMAILS_PER_DAY` | Safety cap for outbound cold emails per run | `30` |
-| `DELAY_BETWEEN_EMAILS` | Humanized pause between emails in seconds (`30s` minimum jitter) | `20` |
+| `MAX_EMAILS_PER_DAY` | Safety cap for outbound cold emails per run | `40` |
+| `DELAY_BETWEEN_EMAILS` | Humanized pause between emails in seconds (`30s` minimum jitter) | `60` |
 
 ---
 
 ## 🛡️ Anti-Detection & Reliability Features
 
-1. **Akamai WAF Mitigation (Naukri)**: Naukri's Akamai EdgeSuite Bot Manager blocks headless Chromium with HTTP 403 `Access Denied`. The automator launches Google Chrome (`channel="chrome"`) in non-headless mode with realistic viewport, locale, and anti-webdriver scripts, plus automatic halt on daily form-fill limit errors.
-2. **Multi-Turn Chatbot Solver (Naukri)**: Intelligently handles Naukri's conversational application drawer (`.chatbot_Drawer`), selecting radio options (`.ssrc__label`), filling text message areas (`.textArea`), and clicking `.sendMsg`.
+1. **Akamai WAF Mitigation & Quota Detection (Naukri)**: Naukri's Akamai EdgeSuite Bot Manager blocks headless Chromium with HTTP 403 `Access Denied`. The automator launches Google Chrome (`channel="chrome"`) in non-headless mode with realistic viewport, locale, and anti-webdriver scripts, and detects `"your daily quota is expired"` / `"quota expired"` before checking 1-click success so the pipeline halts cleanly without false positives.
+2. **Multi-Turn Chatbot Solver & Per-Skill Experience Rules (Naukri)**: Intelligently handles Naukri's conversational application drawer (`.chatbot_Drawer`), selecting radio options (`.ssrc__label`), filling text message areas (`.textArea`), clicking `.sendMsg`, and answering skill-specific experience prompts accurately (`2.5` years for core skills like Computer Vision/Image Processing/OpenCV/AI/ML/Python/Cloud Deployment, `1.5` years for secondary skills like C++).
 3. **Scoped DOM & React Radio Handling (Wellfound)**: Excludes `<header>`/`<nav>` links from applied checks, targets specific `label[for="..."]` elements to trigger React `onChange` state on custom radios, and uses `MouseEvent`/`dispatchEvent` to bypass modal overlays.
 4. **Mid-Run Session Recovery & Fast Navigation**: Uses `domcontentloaded` navigation to prevent third-party tracker timeouts, detects `/login` redirects mid-run to re-authenticate without falsely marking open jobs `closed`, and persists refreshed cookies.
 5. **Apollo Cache Extraction**: Scrapes Wellfound's embedded `__NEXT_DATA__` JSON directly, skipping generic `/remote` redirects and updating existing MongoDB job documents on re-scrapes.

@@ -152,7 +152,9 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 │
 ├── tools/                      # Shared utility scripts
 │   ├── export_cookies.py       # Export session cookies
-│   └── dashboard.py            # Unified LinkedIn + Wellfound + Naukri funnel dashboard
+│   ├── dashboard.py            # Unified LinkedIn + Wellfound + Naukri funnel dashboard
+│   ├── export_external_ats.py  # Export Naukri + Wellfound External ATS links to CSV
+│   └── follow_up.py            # Polite Day-4 to Day-14 follow-up outreach automator
 │
 └── assets/                     # Resumes and documents
     └── README.txt              # Place your PDF resume here (e.g., resume.pdf)

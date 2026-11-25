@@ -79,8 +79,8 @@ class WellfoundConfig:
         "data-scientist,data-engineer,analytics-engineer,"
         "python-developer,backend-engineer,software-engineer"
     )
-    # Optional location slug e.g. "india", "bengaluru", "remote"
-    LOCATION_SLUG: str = os.getenv("WELLFOUND_LOCATION", "india")
+    # Location slugs e.g. "india,bangalore,noida,remote"
+    LOCATION_SLUG: str = os.getenv("WELLFOUND_LOCATION", "india,bangalore,noida,remote")
 
     # ── Filters ──────────────────────────────────────────────────
     MIN_TARGET_EXPERIENCE, MAX_TARGET_EXPERIENCE = _parse_exp_range(0.0, 3.0)

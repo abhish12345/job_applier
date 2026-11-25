@@ -315,17 +315,19 @@ def _generate_intro_note(job: dict, your_name: str, your_role: str,
                           your_skills: str, your_exp: str,
                           ollama_base: str, ollama_model: str,
                           max_words: int = 80) -> str:
-    """Generate a short AI intro note for the Wellfound apply modal."""
+    """Generate a short, proof-driven AI intro note for the Wellfound apply modal."""
     try:
         prompt = (
-            f"You are {your_name}, a {your_role} with {your_exp} of experience.\n"
-            f"Skills: {your_skills}\n\n"
-            f"Write a SHORT (under {max_words} words), confident, professional intro note "
-            f"for a job application to '{job.get('title', 'this role')}' at "
-            f"'{job.get('company', 'this company')}'.\n"
+            f"You are {your_name}, an {your_role} with {your_exp} of experience.\n"
+            f"Core competencies: {your_skills}\n"
+            "Proven highlights: Built production end-to-end LLM & RAG pipelines (LangChain, vector embeddings), "
+            "trained/fine-tuned PyTorch models, and deployed FastAPI + Docker microservices. "
+            "Serving notice / available to join within 30 days.\n\n"
+            f"Write a SHORT (under {max_words} words), confident, direct intro note "
+            f"for '{job.get('title', 'this role')}' at '{job.get('company', 'this company')}'.\n"
             f"Job context:\n{job.get('description', '')[:500]}\n\n"
-            "Note: 2-3 sentences only. No greetings, no sign-off. Just the pitch. "
-            "Be direct and specific to their tech stack."
+            "Note: 2-3 punchy sentences only. No greetings, no sign-off. "
+            "Connect your relevant ML/LLM/FastAPI production work directly to their stack and mention quick joining availability."
         )
         resp = requests.post(
             f"{ollama_base}/api/generate",

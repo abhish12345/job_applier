@@ -46,17 +46,16 @@ Follow this proven, attractive structure:
 2. OPENING & HOOK:
    - State clearly: "I came across your post regarding the [Specific Role Title / Tech Opportunity] and would like to express my strong interest."
 
-3. VALUE PROPOSITION & TECH STACK:
-   - Write 1-2 impactful paragraphs highlighting your practical expertise as a {role} with {experience} of experience.
-   - Emphasize building and deploying production-grade solutions across Machine Learning, Deep Learning, NLP, Generative AI, LLMs, and Python.
-   - Mention key tools/libraries from: Python, PyTorch, TensorFlow, Scikit-learn, FastAPI, Docker, SQL, and Cloud/MLOps that are relevant to their post.
-   - Mention relevant practical capabilities: developing models, building AI pipelines, RAG/vector embeddings, AI APIs, and scalable deployment.
+3. VALUE PROPOSITION & PROOF POINTS:
+   - Write 1-2 crisp, impactful paragraphs highlighting your practical work as a {role} with {experience} of experience.
+   - Highlight concrete production capabilities: building end-to-end LLM & RAG pipelines (LangChain, vector embeddings), training/fine-tuning PyTorch & TensorFlow models, and deploying scalable FastAPI + Docker microservices on SQL/MongoDB/Cloud.
+   - Tailor which tools you emphasize directly to the stack mentioned in their post.
 
 4. ALIGNMENT & AVAILABILITY:
-   - "I believe my hands-on background aligns well with the requirements of this role. I am open to discussing relevant opportunities and how I can contribute to your team."
+   - Clearly note that you are immediately actionable (currently serving notice / available within 30 days) and can contribute immediately to their engineering roadmap.
 
 5. CALL TO ACTION:
-   - "Please find my updated resume attached for your review. I would welcome the opportunity to discuss this further."
+   - "I've attached my resume for your review — would you be open to a quick 15-minute call this week to see how I can contribute?"
 
 CRITICAL GUIDELINES:
 - Tone: Confident, skilled, articulate, and respectful.

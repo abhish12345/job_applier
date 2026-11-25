@@ -264,33 +264,35 @@ def _parse_apollo_state(page: Page) -> list[dict]:
         return []
 
 
-# ─── Paginated Role Scraper ───────────────────────────────────────
+# ─── Paginated Role & Location Scraper ────────────────────────────
 
-def _scrape_role_pages(
+def _scrape_listing_pages(
     page: Page,
-    slug: str,
+    base_path: str,
+    label: str,
+    check_role_redirect: bool = False,
     max_pages: int = 3,
 ) -> list[dict]:
     """
-    Scrape multiple pages of a role listing.
-    URL: wellfound.com/role/r/<slug>?page=N  (no location — works globally)
+    Scrape multiple pages of a Wellfound role or location listing.
+    base_path: e.g. '/role/r/machine-learning-engineer' or '/location/india'
     """
     all_jobs: list[dict] = []
     seen_ids: set        = set()
 
     for pg in range(1, max_pages + 1):
-        if pg == 1:
-            url = f"{WELLFOUND_BASE}/role/r/{slug}"
-        else:
-            url = f"{WELLFOUND_BASE}/role/r/{slug}?page={pg}"
-
+        url = f"{WELLFOUND_BASE}{base_path}" if pg == 1 else f"{WELLFOUND_BASE}{base_path}?page={pg}"
         print(f"[WF Scraper]   Page {pg}: {url}")
         try:
             page.goto(url, wait_until="load", timeout=40000)
             _wait_for_react(page, seconds=7)
 
-            if "/role/" not in page.url and slug != "remote":
-                print(f"[WF Scraper]   ⚠️  Slug '{slug}' redirected to {page.url} (generic feed) — skipping")
+            title_low = (page.title() or "").lower()
+            if "404" in title_low or "page not found" in title_low:
+                print(f"[WF Scraper]   ⚠️  Listing '{label}' returned 404 — skipping")
+                break
+            if check_role_redirect and "/role/" not in page.url:
+                print(f"[WF Scraper]   ⚠️  Slug '{label}' redirected to {page.url} (generic feed) — skipping")
                 break
 
             jobs = _parse_apollo_state(page)
@@ -316,39 +318,51 @@ def _scrape_role_pages(
 def scrape_wellfound_jobs(
     page: Page,
     role_slugs: list[str],
-    location_slug: str = "",     # NOTE: Wellfound serves personalised results
-    max_per_role: int = 60,      # jobs per role (3 pages × 20)
+    location_slug: str = "",     # Comma-separated locations e.g. "india,bangalore,noida,remote"
+    max_per_role: int = 60,      # jobs per role/location (3 pages × 20)
 ) -> list[dict]:
     """
-    Scrape Wellfound jobs for all given role slugs.
+    Scrape Wellfound jobs for all given role slugs and India/city location feeds.
     Returns deduplicated list of job dicts with full descriptions.
     """
     all_jobs: list[dict] = []
     seen_ids: set        = set()
+    max_pages = max(1, min(3, max_per_role // 20))
 
-    for slug in role_slugs:
-        print(f"\n[WF Scraper] Scraping role: '{slug}'")
-
-        # Scrape up to 3 pages per role
-        max_pages = max(1, min(3, max_per_role // 20))
-        jobs      = _scrape_role_pages(page, slug, max_pages=max_pages)
-
-        # Deduplicate globally
+    def _collect(jobs: list[dict], tag: str):
         new_count = 0
         for j in jobs:
             jid = j.get("job_id", "")
             if jid and jid not in seen_ids:
                 seen_ids.add(jid)
-                j["role_slug"] = slug
-                # Parse exp from description if API didn't return it
+                j["role_slug"] = tag
                 if j["min_exp"] == 0 and j["max_exp"] == 99 and j.get("description"):
                     j["min_exp"], j["max_exp"] = _parse_experience(j["description"])
                 all_jobs.append(j)
                 new_count += 1
-
         status = "📌" if new_count else "⚠️ "
-        print(f"[WF Scraper] {status} {new_count} unique jobs added from '{slug}'")
+        print(f"[WF Scraper] {status} {new_count} unique jobs added from '{tag}'")
+
+    for slug in role_slugs:
+        print(f"\n[WF Scraper] Scraping role: '{slug}'")
+        jobs = _scrape_listing_pages(
+            page, f"/role/r/{slug}", slug,
+            check_role_redirect=(slug != "remote"), max_pages=max_pages,
+        )
+        _collect(jobs, slug)
         time.sleep(random.uniform(2, 3))
 
-    print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
+    loc_slugs = [l.strip().lower() for l in (location_slug or "").split(",") if l.strip()]
+    for loc in loc_slugs:
+        if loc == "remote":
+            continue  # /role/r/<slug> feeds already cover remote jobs
+        print(f"\n[WF Scraper] Scraping location: '{loc}'")
+        jobs = _scrape_listing_pages(
+            page, f"/location/{loc}", f"location:{loc}",
+            check_role_redirect=False, max_pages=max_pages,
+        )
+        _collect(jobs, f"location:{loc}")
+        time.sleep(random.uniform(2, 3))
+
+    print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles + {len([l for l in loc_slugs if l != 'remote'])} locations")
     return all_jobs

@@ -78,6 +78,8 @@ logs/
 
 # ─── Temporary & Scratch Files ──────────────────────────────
 scratch/
+exports/
+*.csv
 tmp/
 temp/
 *.tmp

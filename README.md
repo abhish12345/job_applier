@@ -152,9 +152,17 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 │
 ├── tools/                      # Shared utility scripts
 │   ├── export_cookies.py       # Export session cookies
-│   ├── dashboard.py            # Unified LinkedIn + Wellfound + Naukri funnel dashboard
+│   ├── dashboard.py            # Unified LinkedIn + Wellfound + Naukri + Remote Radar funnel
 │   ├── export_external_ats.py  # Export Naukri + Wellfound External ATS links to CSV
 │   └── follow_up.py            # Polite Day-4 to Day-14 follow-up outreach automator
+│
+├── remote_radar/               # Worldwide Remote, Contract & Freelance API Radar
+│   ├── main.py                 # API orchestrator + CSV exporter + AI cold email outreach
+│   ├── config.py               # Source & filter settings (RR_*)
+│   ├── database/
+│   │   └── mongo_handler.py    # Dedicated MongoDB collections (rr_*)
+│   └── scraper/
+│       └── feed_fetcher.py     # Himalayas, Remotive, Jobicy, RemoteOK & HN Hiring APIs
 │
 └── assets/                     # Resumes and documents
     └── README.txt              # Place your PDF resume here (e.g., resume.pdf)

@@ -67,7 +67,7 @@ def run_followups(dry_run: bool = False, limit: int = DEFAULT_MAX_FOLLOWUPS):
 
     # Collect all permanently invalid / bounced / replied emails across platforms
     blocked_emails: set[str] = set()
-    for em_col in ["extracted_emails", "wf_extracted_emails", "naukri_extracted_emails"]:
+    for em_col in ["extracted_emails", "wf_extracted_emails", "naukri_extracted_emails", "rr_extracted_emails"]:
         for d in db[em_col].find({"status": {"$in": ["invalid", "invalid_mx", "bounced"]}}, {"email": 1}):
             if d.get("email"):
                 blocked_emails.add(d["email"].lower().strip())
@@ -78,7 +78,7 @@ def run_followups(dry_run: bool = False, limit: int = DEFAULT_MAX_FOLLOWUPS):
     # Gather eligible non-replied, non-followed-up contacts from 4-14 days ago
     candidates: list[tuple[str, dict]] = []
     seen_emails: set[str] = set()
-    sent_collections = [Config.MONGO_SENT_COLLECTION, "wf_sent_emails", "naukri_sent_emails"]
+    sent_collections = [Config.MONGO_SENT_COLLECTION, "wf_sent_emails", "naukri_sent_emails", "rr_sent_emails"]
 
     for col_name in sent_collections:
         query = {

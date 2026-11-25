@@ -1,0 +1,331 @@
+"""
+remote_radar/scraper/feed_fetcher.py
+Fetches worldwide remote, contract, and freelance tech jobs from 5 public APIs:
+  1. Himalayas  (himalayas.app/jobs/api)
+  2. Remotive   (remotive.com/api/remote-jobs)
+  3. Jobicy     (jobicy.com/api/v2/remote-jobs)
+  4. RemoteOK   (remoteok.com/api)
+  5. HN Hiring  (hn.algolia.com — monthly "Ask HN: Who is hiring?" thread)
+"""
+
+import html
+import re
+import hashlib
+import requests
+from wellfound.scraper.job_scraper import _extract_emails, _parse_experience
+
+HEADERS = {"User-Agent": "JobRadar/1.0 (+https://github.com/abhish12345)"}
+
+# Indicators that a role is open to a candidate in India / Worldwide
+GLOBAL_ACCEPT_TERMS = (
+    "worldwide", "anywhere", "global", "everywhere", "remote anywhere",
+    "100% remote", "india", "apac", "asia", "international", "all countries",
+)
+
+# Regions that exclude India when not paired with a GLOBAL_ACCEPT_TERM
+RESTRICTED_REGIONS = (
+    "usa only", "us only", "u.s. only", "united states", "us-only", "north america",
+    "canada", "uk only", "united kingdom", "europe", "eu only", "emea", "latam",
+    "latin america", "americas", "germany", "france", "australia", "philippines",
+    "mexico", "brazil", "argentina", "colombia", "poland", "spain", "netherlands",
+    "est only", "pst only", "cet only", "in person", "on-site", "onsite", "(eu)",
+)
+
+IGNORED_EMAIL_PREFIXES = (
+    "privacy@", "security@", "securityreporting@", "legal@", "abuse@",
+    "noreply@", "no-reply@", "donotreply@", "support@", "dmca@", "compliance@",
+)
+
+
+def _clean_html(raw: str) -> str:
+    if not raw:
+        return ""
+    text = html.unescape(raw)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</p>|</div>|</li>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", " ", text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+def _normalize_job_type(raw_type: str, text: str = "") -> str:
+    t = f"{raw_type} {text[:300]}".lower()
+    if "freelance" in t:
+        return "freelance"
+    if "contract" in t or "contractor" in t or "b2b" in t:
+        return "contract"
+    if "part_time" in t or "part-time" in t or "part time" in t:
+        return "part_time"
+    if "intern" in t:
+        return "internship"
+    return "full_time"
+
+
+def is_globally_eligible(location_str: str, desc_text: str = "") -> bool:
+    """Return True if role allows Worldwide / Anywhere / India / APAC applicants."""
+    loc_low = (location_str or "").strip().lower()
+    desc_head = (desc_text or "")[:800].lower()
+
+    if any(ok in loc_low for ok in GLOBAL_ACCEPT_TERMS):
+        return True
+    if loc_low and any(r in loc_low for r in RESTRICTED_REGIONS):
+        return False
+    # Exact country names like "USA", "US", "UK", "United States"
+    if re.search(r"\b(?:usa|us|u\.s\.|uk)\b", loc_low):
+        return False
+
+    # Check description opening for strict residency blockers
+    if re.search(
+        r"\b(?:us citizens? only|must reside in the (?:us|u\.s\.|united states|uk|canada|eu)|"
+        r"work authorized in the (?:us|u\.s\.|united states) without sponsorship|"
+        r"only hiring in (?:the )?(?:us|united states|uk|canada|europe))\b",
+        desc_head,
+    ):
+        return False
+
+    return True
+
+
+def _make_record(
+    job_id: str,
+    source: str,
+    title: str,
+    company: str,
+    job_type: str,
+    location: str,
+    desc: str,
+    apply_url: str,
+    salary: str = "",
+    posted_at: str = "",
+) -> dict:
+    clean_desc = _clean_html(desc)
+    min_exp, max_exp = _parse_experience(f"{title}\n{clean_desc}")
+    emails = [
+        em for em in _extract_emails(clean_desc)
+        if not em.startswith(IGNORED_EMAIL_PREFIXES)
+    ]
+    return {
+        "job_id":      job_id,
+        "source":      source,
+        "title":       title.strip(),
+        "company":     (company or "Startup").strip(),
+        "job_type":    _normalize_job_type(job_type, clean_desc),
+        "location":    (location or "Worldwide").strip(),
+        "description": clean_desc,
+        "apply_url":   (apply_url or "").strip(),
+        "salary":      (salary or "").strip(),
+        "posted_at":   str(posted_at or ""),
+        "min_exp":     float(min_exp),
+        "max_exp":     float(max_exp),
+        "emails":      emails,
+        "eligible":    is_globally_eligible(location, clean_desc),
+    }
+
+
+def fetch_himalayas() -> list[dict]:
+    jobs = []
+    seen = set()
+    endpoints = [
+        "https://himalayas.app/jobs/api?limit=50",
+        "https://himalayas.app/jobs/api/search?keyword=machine%20learning&limit=25",
+        "https://himalayas.app/jobs/api/search?keyword=ai%20engineer&limit=25",
+        "https://himalayas.app/jobs/api/search?keyword=python&limit=25",
+    ]
+    for url in endpoints:
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=15)
+            if r.status_code != 200:
+                continue
+            for item in r.json().get("jobs", []):
+                guid = str(item.get("guid") or item.get("applicationLink") or item.get("title") or "")
+                jid = f"himalayas_{hashlib.md5(guid.encode('utf-8', 'ignore')).hexdigest()[:12]}"
+                if jid in seen:
+                    continue
+                seen.add(jid)
+                locs = item.get("locationRestrictions") or []
+                loc_str = ", ".join(locs) if isinstance(locs, list) and locs else "Worldwide"
+                sal_min, sal_max = item.get("minSalary"), item.get("maxSalary")
+                sal = f"{sal_min}-{sal_max} {item.get('currency', '')}".strip() if sal_min else ""
+                jobs.append(_make_record(
+                    job_id=jid,
+                    source="Himalayas",
+                    title=item.get("title", ""),
+                    company=item.get("companyName", ""),
+                    job_type=item.get("employmentType", ""),
+                    location=loc_str,
+                    desc=item.get("description") or item.get("excerpt") or "",
+                    apply_url=item.get("applicationLink") or item.get("guid") or "",
+                    salary=sal,
+                    posted_at=item.get("pubDate", ""),
+                ))
+        except Exception as e:
+            print(f"[RR Fetch] Himalayas error: {e}")
+    return jobs
+
+
+def fetch_remotive() -> list[dict]:
+    jobs = []
+    seen = set()
+    urls = [
+        "https://remotive.com/api/remote-jobs?category=software-dev&limit=50",
+        "https://remotive.com/api/remote-jobs?category=data&limit=50",
+        "https://remotive.com/api/remote-jobs?limit=50",
+    ]
+    for url in urls:
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=15)
+            if r.status_code != 200:
+                continue
+            for item in r.json().get("jobs", []):
+                jid = f"remotive_{item.get('id')}"
+                if jid in seen:
+                    continue
+                seen.add(jid)
+                jobs.append(_make_record(
+                    job_id=jid,
+                    source="Remotive",
+                    title=item.get("title", ""),
+                    company=item.get("company_name", ""),
+                    job_type=item.get("job_type", ""),
+                    location=item.get("candidate_required_location", "Worldwide"),
+                    desc=item.get("description", ""),
+                    apply_url=item.get("url", ""),
+                    salary=item.get("salary", ""),
+                    posted_at=item.get("publication_date", ""),
+                ))
+        except Exception as e:
+            print(f"[RR Fetch] Remotive error: {e}")
+    return jobs
+
+
+def fetch_jobicy() -> list[dict]:
+    jobs = []
+    try:
+        r = requests.get("https://jobicy.com/api/v2/remote-jobs?count=50", headers=HEADERS, timeout=15)
+        if r.status_code == 200:
+            for item in r.json().get("jobs", []):
+                jtype = item.get("jobType", "")
+                if isinstance(jtype, list):
+                    jtype = ", ".join(str(x) for x in jtype)
+                jobs.append(_make_record(
+                    job_id=f"jobicy_{item.get('id')}",
+                    source="Jobicy",
+                    title=item.get("jobTitle", ""),
+                    company=item.get("companyName", ""),
+                    job_type=str(jtype),
+                    location=item.get("jobGeo", "Worldwide"),
+                    desc=item.get("jobDescription") or item.get("jobExcerpt") or "",
+                    apply_url=item.get("url", ""),
+                    posted_at=item.get("pubDate", ""),
+                ))
+    except Exception as e:
+        print(f"[RR Fetch] Jobicy error: {e}")
+    return jobs
+
+
+def fetch_remoteok() -> list[dict]:
+    jobs = []
+    try:
+        r = requests.get("https://remoteok.com/api", headers=HEADERS, timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            for item in data[1:] if isinstance(data, list) else []:
+                tags = " ".join(item.get("tags") or [])
+                sal = ""
+                if item.get("salary_min"):
+                    sal = f"${item.get('salary_min')}-${item.get('salary_max', '')}"
+                jobs.append(_make_record(
+                    job_id=f"remoteok_{item.get('id')}",
+                    source="RemoteOK",
+                    title=item.get("position", ""),
+                    company=item.get("company", ""),
+                    job_type=tags,
+                    location=item.get("location") or "Worldwide",
+                    desc=f"{tags}\n{item.get('description', '')}",
+                    apply_url=item.get("apply_url") or item.get("url") or "",
+                    salary=sal,
+                    posted_at=item.get("date", ""),
+                ))
+    except Exception as e:
+        print(f"[RR Fetch] RemoteOK error: {e}")
+    return jobs
+
+
+def fetch_hn_hiring() -> list[dict]:
+    jobs = []
+    try:
+        r = requests.get(
+            "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=5",
+            headers=HEADERS,
+            timeout=15,
+        )
+        if r.status_code != 200:
+            return jobs
+        hits = r.json().get("hits", [])
+        story_id = next((h.get("objectID") for h in hits if "who is hiring" in (h.get("title") or "").lower()), None)
+        if not story_id:
+            return jobs
+
+        item_resp = requests.get(f"https://hn.algolia.com/api/v1/items/{story_id}", headers=HEADERS, timeout=20)
+        if item_resp.status_code != 200:
+            return jobs
+
+        for child in item_resp.json().get("children", []):
+            raw_text = child.get("text") or ""
+            clean_text = _clean_html(raw_text)
+            if not clean_text or len(clean_text) < 40:
+                continue
+            low_head = clean_text[:160].lower()
+            # Skip job-seeker self-intro posts inside the thread
+            if any(low_head.startswith(p) for p in ("i'm ", "i am ", "hi, i'm", "hello, i'm", "hi! i'm", "my name is ")):
+                continue
+            first_line = clean_text.splitlines()[0]
+            # Strip embedded URLs / salary from title cleanly
+            parts = [p.strip() for p in first_line.split("|") if p.strip()]
+            company = parts[0][:60] if parts else "HN Startup"
+            raw_title = parts[1] if len(parts) > 1 else first_line
+            title = re.split(r"https?://|\$|£", raw_title)[0].strip(" -·|")[:90] or raw_title[:90]
+            has_remote = "remote" in first_line.lower() or "remote" in clean_text[:300].lower()
+            loc = next(
+                (p for p in parts[1:] if any(k in p.lower() for k in ("remote", "india", "worldwide", "anywhere", "us", "eu", "uk"))),
+                "Remote" if has_remote else "Onsite",
+            )
+            if not has_remote and "india" not in clean_text[:300].lower():
+                loc = "Onsite (US/EU)"
+            cid = child.get("id")
+            url_match = re.search(r"https?://[^\s<>\"']+", clean_text)
+            apply_url = url_match.group(0) if url_match else f"https://news.ycombinator.com/item?id={cid}"
+            jobs.append(_make_record(
+                job_id=f"hn_{cid}",
+                source="HN Hiring",
+                title=title,
+                company=company,
+                job_type=first_line,
+                location=loc,
+                desc=clean_text,
+                apply_url=apply_url,
+                posted_at=child.get("created_at", ""),
+            ))
+    except Exception as e:
+        print(f"[RR Fetch] HN Hiring error: {e}")
+    return jobs
+
+
+FETCHERS = {
+    "himalayas": fetch_himalayas,
+    "remotive":  fetch_remotive,
+    "jobicy":    fetch_jobicy,
+    "remoteok":  fetch_remoteok,
+    "hn_hiring": fetch_hn_hiring,
+}
+
+
+def fetch_all_remote_feeds(sources: list[str]) -> list[dict]:
+    all_jobs: list[dict] = []
+    for src in sources:
+        fn = FETCHERS.get(src.lower().strip())
+        if not fn:
+            continue
+        batch = fn()
+        print(f"[RR Fetch] {src:12s} → {len(batch)} listings")
+        all_jobs.extend(batch)
+    return all_jobs

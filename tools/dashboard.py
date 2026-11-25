@@ -106,6 +106,18 @@ def print_dashboard():
           f" | 24h: {_count_window(li_sent, 'sent_at', {}, hours=24)}"
           f" | 7d: {_count_window(li_sent, 'sent_at', {}, days=7)}")
     print(f"  Replies Logged   : {li_resp.count_documents({})}")
+
+    # ── 4. Remote Radar (Worldwide Remote / Contract / Freelance) ─
+    rr_jobs = db["rr_scraped_jobs"]
+    rr_em = db["rr_extracted_emails"]
+    rr_sent = db["rr_sent_emails"]
+    print("\n[Remote Radar (Global Remote / Contract / Freelance)]")
+    print(f"  Scraped Jobs     : {rr_jobs.count_documents({})}"
+          f" | Eligible: {rr_jobs.count_documents({'eligible': True})}"
+          f" | Contract/Freelance: {rr_jobs.count_documents({'eligible': True, 'job_type': {'$in': ['contract', 'freelance']}})}")
+    print(f"  Cold Emails      : {rr_em.count_documents({})} found"
+          f" | {rr_em.count_documents({'status': 'invalid'})} invalid"
+          f" | {rr_sent.count_documents({})} sent")
     print("=" * 64)
 
     client.close()

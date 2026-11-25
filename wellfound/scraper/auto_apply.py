@@ -954,6 +954,12 @@ def auto_apply_to_job(
         # ── Progressive polling for Apply button or status (up to 12s for Next.js hydration) ──
         apply_btn = None
         for _ in range(12):
+            # 0. Check for mid-run session expiry / login redirect
+            if "/login" in (page.url or "").lower() or page.query_selector("input[id='user_email'], input[name='user[email]']"):
+                result["status"]  = "session_expired"
+                result["message"] = "Wellfound session expired or redirected to login"
+                return result
+
             # 1. Check if job is closed / 404 / expired
             p_title = (page.title() or "").lower()
             closed_el = page.query_selector(

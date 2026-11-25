@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from wellfound.config import WellfoundConfig as Config
-from wellfound.session.session_manager import get_authenticated_browser
+from wellfound.session.session_manager import get_authenticated_browser, _do_login, _save_cookies
 from wellfound.scraper.job_scraper import scrape_wellfound_jobs, _parse_experience
 from wellfound.scraper.auto_apply import auto_apply_to_job
 from wellfound.database.mongo_handler import WellfoundMongoHandler
@@ -43,6 +43,7 @@ from ai.ollama_handler import (
     generate_email_body,
     generate_subject_line,
     check_ollama_status,
+    warmup_ollama,
 )
 from mailer.smtp_handler import SMTPHandler
 from mailer.email_verifier import verify_email
@@ -221,6 +222,8 @@ def run_pipeline():
         print(f"[Init] ❌ Model '{Config.OLLAMA_MODEL}' not found in Ollama")
         return
     print(f"[Init] ✅ Ollama running | Model '{Config.OLLAMA_MODEL}' available")
+    if warmup_ollama(Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL):
+        print(f"[Init] 🔥 Warmed up '{Config.OLLAMA_MODEL}' in memory")
 
     # MongoDB
     print("\n[Init] Connecting to MongoDB...")
@@ -319,29 +322,41 @@ def run_pipeline():
                         Config.EMAIL, Config.PASSWORD, Config.HEADLESS
                     )
                 playwright, browser, context, page = browser_bundle
+                def _run_apply(target_job: dict) -> dict:
+                    return auto_apply_to_job(
+                        page, target_job,
+                        Config.YOUR_NAME, Config.YOUR_ROLE,
+                        Config.YOUR_SKILLS, Config.YOUR_EXPERIENCE,
+                        Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL,
+                        Config.APPLY_NOTE_MAX_WORDS,
+                        your_mobile=Config.YOUR_MOBILE,
+                        your_linkedin=Config.YOUR_LINKEDIN,
+                        your_github=Config.YOUR_GITHUB,
+                        current_ctc=Config.CURRENT_CTC,
+                        expected_ctc=Config.EXPECTED_CTC,
+                        notice_period=Config.NOTICE_PERIOD,
+                        highest_qualification=Config.HIGHEST_QUALIFICATION,
+                        current_location=Config.CURRENT_LOCATION,
+                        offers_in_hand=Config.OFFERS_IN_HAND,
+                        relevant_experience=Config.RELEVANT_EXPERIENCE,
+                    )
+
                 applied_count, external_count, ineligible_count = 0, 0, 0
                 for i, job in enumerate(pending, 1):
                     try:
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
                         print(f"[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
-                        result = auto_apply_to_job(
-                            page, job,
-                            Config.YOUR_NAME, Config.YOUR_ROLE,
-                            Config.YOUR_SKILLS, Config.YOUR_EXPERIENCE,
-                            Config.OLLAMA_BASE_URL, Config.OLLAMA_MODEL,
-                            Config.APPLY_NOTE_MAX_WORDS,
-                            your_mobile=Config.YOUR_MOBILE,
-                            your_linkedin=Config.YOUR_LINKEDIN,
-                            your_github=Config.YOUR_GITHUB,
-                            current_ctc=Config.CURRENT_CTC,
-                            expected_ctc=Config.EXPECTED_CTC,
-                            notice_period=Config.NOTICE_PERIOD,
-                            highest_qualification=Config.HIGHEST_QUALIFICATION,
-                            current_location=Config.CURRENT_LOCATION,
-                            offers_in_hand=Config.OFFERS_IN_HAND,
-                            relevant_experience=Config.RELEVANT_EXPERIENCE,
-                        )
+                        result = _run_apply(job)
+                        if result["status"] == "session_expired":
+                            print("[Apply] ⚠️  Session expired mid-run — attempting re-login...")
+                            if _do_login(page, Config.EMAIL, Config.PASSWORD):
+                                _save_cookies(context)
+                                result = _run_apply(job)
+                            if result["status"] == "session_expired":
+                                print("[Apply] 🛑 Could not restore session — halting auto-apply safely (remaining jobs stay queued)")
+                                break
+
                         db.save_application(result)
 
                         if result["status"] == "applied":
@@ -426,13 +441,15 @@ def run_pipeline():
     mailer     = SMTPHandler()
 
     for i, rec in enumerate(to_send, 1):
-        email   = rec["email"]
-        company = rec.get("company", "")
-        post    = rec.get("post_text", "")
+        email     = rec["email"]
+        company   = rec.get("company", "")
+        job_title = rec.get("job_title", "")
+        post      = rec.get("post_text", "")
+        post_ctx  = f"Role: {job_title}\n{post}" if job_title else post
 
         print(f"\n[Ollama] [{i}/{len(to_send)}] Generating email for: {email}")
-        body    = generate_email_body(post, company)
-        subject = generate_subject_line(post, company)
+        body    = generate_email_body(post_ctx, company, source="Wellfound")
+        subject = generate_subject_line(post_ctx, company)
 
         # ── STEP 7: Send ─────────────────────────────────────────
         resume_file = str(ROOT / Config.RESUME_PATH) if Config.RESUME_PATH else None
@@ -480,6 +497,15 @@ def _print_summary(start_time, all_jobs, apply_results, emails_sent_list,
   DB: Emails Sent  : {stats['total_emails_sent']}
 {'=' * 55}
 """)
+
+    ext_jobs = [r for r in apply_results if r.get("status") == "external_ats"]
+    if ext_jobs:
+        print(f"🔗 EXTERNAL ATS LINKS TO APPLY MANUALLY ({len(ext_jobs)}):")
+        for r in ext_jobs[:25]:
+            msg_url = (r.get("message") or "").replace("External ATS:", "").strip()
+            target_url = msg_url if msg_url.startswith("http") else r.get("apply_url", "")
+            print(f"  • {r.get('company', '')} — {r.get('title', '')}: {target_url}")
+        print()
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ SPAM_WORDS = [
 BODY_PROMPT = """You are {name}, a professional {role} with {experience} of hands-on experience.
 Your technical core competencies: {skills}
 
-A recruiter or hiring manager posted this opportunity on LinkedIn:
+A recruiter or hiring manager posted this opportunity on {source}:
 \"\"\"
 {post_text}
 \"\"\"
@@ -223,7 +223,7 @@ def _call_ollama(prompt: str, max_tokens: int = 600, temperature: float = 0.7, r
 # ─────────────────────────────────────────────────────────────────────────────
 # PUBLIC API
 # ─────────────────────────────────────────────────────────────────────────────
-def generate_email_body(post_text: str, company: str = "") -> str:
+def generate_email_body(post_text: str, company: str = "", source: str = "LinkedIn") -> str:
     """
     Generate a spam-safe, human-like email body using Ollama.
     Falls back to clean template if Ollama unavailable.
@@ -233,6 +233,7 @@ def generate_email_body(post_text: str, company: str = "") -> str:
         role=Config.YOUR_ROLE,
         experience=Config.YOUR_EXPERIENCE,
         skills=Config.YOUR_SKILLS,
+        source=source,
         post_text=post_text[:1200],
         spam_words=", ".join(SPAM_WORDS[:12]),
     )
@@ -380,3 +381,18 @@ def check_ollama_status() -> dict:
             "configured_model": Config.OLLAMA_MODEL,
             "model_available": False,
         }
+
+
+def warmup_ollama(base_url: str = "", model: str = "") -> bool:
+    """Preload the Ollama model into memory so the first screening/note call does not time out."""
+    target_url = (base_url or Config.OLLAMA_BASE_URL).rstrip("/")
+    target_model = model or Config.OLLAMA_MODEL
+    try:
+        resp = requests.post(
+            f"{target_url}/api/generate",
+            json={"model": target_model, "prompt": "hi", "stream": False, "options": {"num_predict": 1}},
+            timeout=35,
+        )
+        return resp.status_code == 200
+    except Exception:
+        return False

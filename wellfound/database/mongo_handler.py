@@ -34,12 +34,33 @@ class WellfoundMongoHandler:
 
     # ── Jobs ─────────────────────────────────────────────────────
     def save_job(self, job: dict) -> bool:
-        """Save scraped job. Returns True if new, False if duplicate."""
+        """Save scraped job or refresh mutable metadata on duplicate. Returns True if newly inserted."""
         try:
-            doc = {**job, "scraped_at": datetime.utcnow()}
+            doc = {**job, "scraped_at": datetime.utcnow(), "last_seen_at": datetime.utcnow()}
             self.jobs.insert_one(doc)
             return True
         except DuplicateKeyError:
+            job_id = job.get("job_id")
+            if job_id:
+                try:
+                    self.jobs.update_one(
+                        {"job_id": job_id},
+                        {"$set": {
+                            "title":        job.get("title", ""),
+                            "company":      job.get("company", ""),
+                            "description":  job.get("description", ""),
+                            "compensation": job.get("compensation", ""),
+                            "location":     job.get("location", ""),
+                            "remote":       job.get("remote", False),
+                            "min_exp":      job.get("min_exp", 0.0),
+                            "max_exp":      job.get("max_exp", 99.0),
+                            "emails":       job.get("emails", []),
+                            "apply_url":    job.get("apply_url", ""),
+                            "last_seen_at": datetime.utcnow(),
+                        }},
+                    )
+                except Exception:
+                    pass
             return False
         except Exception as e:
             print(f"[WF MongoDB] save_job error: {e}")

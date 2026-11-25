@@ -49,14 +49,29 @@ def _parse_experience(text: str) -> tuple[float, float]:
     if not text:
         return 0.0, 99.0
     text_lower = text.lower()
+    first_line = text_lower.splitlines()[0] if text_lower.splitlines() else ""
 
-    # Check for 0-exp / new grad / fresher declarations first
-    if any(k in text_lower for k in [
+    # Strip company-age / team-history mentions so "15+ years in business" isn't treated as candidate min exp
+    cleaned_text = re.sub(
+        r'(?:over|more than|with|nearly|almost)?\s*\d+(?:\.\d+)?\+?\s*(?:years?|yrs?)\s+'
+        r'(?:of\s+)?(?:history|in business|in operation|industry heritage|combined experience|track record|legacy|building\b[^.\n]{0,20}\bcompany)',
+        ' ',
+        text_lower,
+    )
+    cleaned_text = re.sub(r'founded\s+\d+\s*(?:\+)?\s*(?:years?|yrs?)\s+ago', ' ', cleaned_text)
+
+    # Check explicit 0-exp / new grad / fresher declarations (skip if title/text requires >= 3 years)
+    has_senior_exp_mention = bool(re.search(r'(?<!\d)(?:[3-9]|1\d)\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:[\w\s]{0,25})?(?:experience|exp)\b', cleaned_text))
+    is_intern_title = bool(re.search(r'\b(?:intern|internship|trainee|fresher|new grad|entry[- ]level)\b', first_line))
+    if is_intern_title:
+        return 0.0, 2.0
+
+    if not has_senior_exp_mention and any(k in cleaned_text for k in [
         "no experience required", "0 years", "no prior experience", "freshers welcome",
-        "entry-level", "new grad", "internship", "0-1 year", "0–1 year", "0 to 1 year",
+        "entry-level", "new grad", "0-1 year", "0–1 year", "0 to 1 year",
         "0-2 year", "0–2 year", "0 to 2 year"
     ]):
-        m_fresh = re.search(r'0\s*[-–—to]+\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)', text_lower)
+        m_fresh = re.search(r'0\s*[-–—to]+\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)', cleaned_text)
         if m_fresh:
             return 0.0, float(m_fresh.group(1))
         return 0.0, 2.0
@@ -67,7 +82,7 @@ def _parse_experience(text: str) -> tuple[float, float]:
     # 1. Range patterns: e.g. "3-5 years", "2 to 4 yrs", "5 - 8 years of experience"
     for m in re.finditer(
         r'(?<!\d)(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp|background)?',
-        text_lower
+        cleaned_text
     ):
         v1, v2 = float(m.group(1)), float(m.group(2))
         if 0 < v1 < 25 and 0 < v2 < 25:
@@ -77,7 +92,7 @@ def _parse_experience(text: str) -> tuple[float, float]:
     # 2. Minimum patterns: e.g. "minimum 4 years", "at least 5 years", "minimum of 3 yrs"
     for m in re.finditer(
         r'(?:minimum|min|at least)\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:\+)?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp)?',
-        text_lower
+        cleaned_text
     ):
         v = float(m.group(1))
         if 0 < v < 25:
@@ -87,7 +102,7 @@ def _parse_experience(text: str) -> tuple[float, float]:
     # 3. Plus patterns: e.g. "5+ years", "3+ yrs of experience", "4+ years in ML" (ensure not part of range)
     for m in re.finditer(
         r'(?<![-–—to\d])(\d+(?:\.\d+)?)\+\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})?\s*(?:experience|exp|background|working|in)?',
-        text_lower
+        cleaned_text
     ):
         v = float(m.group(1))
         if 0 < v < 25:
@@ -97,7 +112,7 @@ def _parse_experience(text: str) -> tuple[float, float]:
     # 4. Phrase patterns: e.g. "5 years of software engineering experience" (ensure not part of range)
     for m in re.finditer(
         r'(?<![-–—to\d])(\d+(?:\.\d+)?)\s*(?:years?|yrs?)(?:\s+of)?(?:\s+[a-zA-Z\s]{0,30})\s*(?:experience|exp)\b',
-        text_lower
+        cleaned_text
     ):
         v = float(m.group(1))
         if 0 < v < 25:
@@ -107,7 +122,7 @@ def _parse_experience(text: str) -> tuple[float, float]:
     # 5. Labeled: "Experience: 4-6 years", "Experience: 5+ years"
     for m in re.finditer(
         r'(?:experience|exp)\s*:\s*(\d+(?:\.\d+)?)\s*(?:[-–—to]\s*(\d+(?:\.\d+)?))?\s*(?:\+)?\s*(?:years?|yrs?)?',
-        text_lower
+        cleaned_text
     ):
         v1 = float(m.group(1))
         v2 = float(m.group(2)) if m.group(2) else v1

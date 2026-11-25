@@ -88,10 +88,54 @@ def is_job_relevant(job: dict) -> tuple[bool, str]:
     desc_snippet = desc[:2000].lower()
     full_text = f"{title} {desc}".lower()
 
-    # 1. Target keyword check
-    matched = [kw for kw in Config.TARGET_ROLE_KEYWORDS if kw.lower() in full_text]
+    # 1. Title relevance guard (prevent non-engineering roles on broad slugs)
+    non_target_titles = [
+        "account executive", "campus ambassador", "sales", "business development",
+        "recruiter", "talent acquisition", "marketing", "product support",
+        "technical support", "customer support", "customer success",
+        "human resources", "finance", "accounting", "legal",
+    ]
+    core_eng_title_terms = [
+        "engineer", "developer", "scientist", "analyst", "researcher",
+        "ml", "ai", "python", "data", "deep learning", "nlp", "llm",
+        "computer vision", "intern", "architect", "devops",
+    ]
+    has_core_title = any(
+        (re.search(r'\b' + re.escape(t) + r'\b', title_lower) if len(t) <= 4 else t in title_lower)
+        for t in core_eng_title_terms
+    )
+    if any(nt in title_lower for nt in non_target_titles) or not has_core_title:
+        return False, f"Non-engineering/non-target title: '{title}'"
+
+    # 2. Target keyword check (use word boundaries for short tokens like 'ai', 'ml', 'nlp', 'llm')
+    matched = [
+        kw for kw in Config.TARGET_ROLE_KEYWORDS
+        if (
+            re.search(r'\b' + re.escape(kw.lower()) + r'\b', full_text)
+            if len(kw.strip()) <= 4
+            else kw.lower() in full_text
+        )
+    ]
     if not matched:
         return False, "No target keywords matched"
+
+    # 3. Pre-apply description eligibility guard (skip US-citizen / clearance / no-sponsorship postings early)
+    desc_lower = desc.lower()
+    hard_ineligible_patterns = [
+        r"\b(?:u\.?s\.?|united states)\s+citizens?\s+only\b",
+        r"\bmust be a\s+(?:u\.?s\.?|united states)\s+citizen\b",
+        r"\b(?:active\s+)?(?:top secret|ts/sci|dod|secret)\s+(?:security\s+)?clearance\s+(?:is\s+)?(?:required|needed)\b",
+        r"\bsecurity clearance\s+(?:is\s+)?required\b",
+        r"\bdoes not\s+(?:offer|provide|support)\s+(?:visa\s+)?sponsorship\b",
+        r"\bunable to\s+(?:offer|provide|sponsor)\s+(?:visa|sponsorship)\b",
+        r"\bcannot\s+(?:offer|provide|sponsor)\s+(?:visa|sponsorship)\b",
+        r"\bno\s+visa\s+sponsorship\b",
+        r"\bauthorized to work in the (?:u\.?s\.?|united states|uk|canada)\s+without\s+(?:visa\s+)?sponsorship\b",
+    ]
+    for pat in hard_ineligible_patterns:
+        m_block = re.search(pat, desc_lower)
+        if m_block:
+            return False, f"Pre-filtered ineligible clause: '{m_block.group(0)}'"
 
     # 2. Seniority exclusion check (when candidate targets <= 3 years)
     if Config.MAX_TARGET_EXPERIENCE <= 3.0:
@@ -256,10 +300,17 @@ def run_pipeline():
 
         # ── STEP 3: Auto-Apply (native Wellfound) ────────────────
         if Config.AUTO_APPLY and relevant:
-            print_step(3, f"AUTO-APPLY TO WELLFOUND JOBS (max {Config.MAX_APPLIES_PER_DAY}/day)")
-            jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
-            pending = [j for j in jobs_to_apply
-                       if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
+            print_step(3, f"AUTO-APPLY TO WELLFOUND JOBS (max {Config.MAX_APPLIES_PER_DAY}/24h)")
+            applied_24h = db.get_applies_last_24h()
+            remaining_quota = max(0, Config.MAX_APPLIES_PER_DAY - applied_24h)
+            if remaining_quota == 0:
+                print(f"[Apply] 🛑 24-hour daily quota reached ({applied_24h}/{Config.MAX_APPLIES_PER_DAY}) — skipping auto-apply")
+                pending = []
+            else:
+                jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
+                pending = [j for j in jobs_to_apply
+                           if j.get("job_id") in relevant_ids][:remaining_quota]
+                print(f"[Apply] 📊 24h Quota: {applied_24h}/{Config.MAX_APPLIES_PER_DAY} used ({remaining_quota} remaining)")
 
             if pending:
                 print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining)")
@@ -384,10 +435,12 @@ def run_pipeline():
         subject = generate_subject_line(post, company)
 
         # ── STEP 7: Send ─────────────────────────────────────────
+        resume_file = str(ROOT / Config.RESUME_PATH) if Config.RESUME_PATH else None
         result = mailer.send_email(
             to_email=email,
             subject=subject,
             body=body,
+            attachment_path=resume_file,
         )
 
         if result.get("status") == "sent":
@@ -397,7 +450,8 @@ def run_pipeline():
         else:
             print(f"[Mailer] ❌ Failed → {email} | {result.get('error', '')}")
 
-        time.sleep(random.uniform(3, 6))
+        if i < len(to_send):
+            mailer._human_send_delay()
 
     _print_summary(start_time, all_jobs, apply_results, to_send, sent_count, db)
     db.close()

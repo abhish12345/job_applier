@@ -410,6 +410,78 @@ def _generate_ai_screening_answer(
     return _word_based_screening_answer(clean_q, candidate, job)
 
 
+def _extract_custom_modal_questions(modal) -> list[dict]:
+    """
+    Extract open-ended custom textarea / unmatched text input questions from the modal
+    so they can be answered dynamically by the AI screening engine before form fill.
+    """
+    try:
+        return modal.evaluate("""m => {
+            const qs = [];
+            function getLabel(el) {
+                if (el.id) {
+                    try {
+                        const l = m.querySelector(`label[for="${CSS.escape ? CSS.escape(el.id) : el.id}"]`);
+                        if (l) return l.innerText.trim();
+                    } catch (e) {}
+                }
+                const aria = el.getAttribute('aria-labelledby');
+                if (aria) {
+                    const l = document.getElementById(aria);
+                    if (l) return l.innerText.trim();
+                }
+                const parentLabel = el.closest('label');
+                if (parentLabel) {
+                    const clone = parentLabel.cloneNode(true);
+                    for (const sub of clone.querySelectorAll('input, select, textarea, button, .select__control')) sub.remove();
+                    const text = clone.innerText.trim();
+                    if (text) return text.split('\\n')[0].trim();
+                }
+                let curr = el.parentElement;
+                for (let i = 0; i < 5 && curr && curr !== m; i++) {
+                    const header = curr.querySelector('label, [class*="label"], [class*="title"], [class*="header"], legend, h3, h4, p, [class*="font-medium"]');
+                    if (header) {
+                        const clone = header.cloneNode(true);
+                        for (const sub of clone.querySelectorAll('input, select, textarea, button, .select__control')) sub.remove();
+                        const text = clone.innerText.trim();
+                        if (text && text.length > 1 && !/^(yes|no)$/i.test(text)) {
+                            return text.split('\\n')[0].trim();
+                        }
+                    }
+                    curr = curr.parentElement;
+                }
+                return (el.name || el.placeholder || '').trim();
+            }
+
+            // Custom textareas (skip generic cover letter / hiring contact note)
+            for (const ta of m.querySelectorAll('textarea')) {
+                if (ta.value.trim() || ta.disabled) continue;
+                const label = getLabel(ta);
+                const key = (ta.name || ta.id || label || '').trim();
+                const ctx = `${label} ${ta.name || ''} ${ta.placeholder || ''}`.toLowerCase();
+                const isGenericNote = /cover letter|your hiring contact|let them know why you are a good fit/i.test(ctx);
+                if (key && label.length > 15 && !isGenericNote) {
+                    qs.push({ key, question: label, is_number: false });
+                }
+            }
+
+            // Unmatched text / number inputs
+            const knownRe = /first.*name|given.*name|last.*name|family.*name|surname|full.*legal.*name|full.*name|^name$|email|e-mail|mail|phone|mobile|tel|contact|street|address|city|state|province|country|zip|postal|linkedin|github|git|website|portfolio|link|url|ctc|salary|comp|package|notice|how.*soon|join|start.*date|availability|relevant.*(exp|year)|year.*(exp|experience)|total.*exp|how.*many.*year|how.*are.*you.*using.*ai|ai.*in.*your.*current.*role|qualification|degree|education|college|university|highest.*study|graduat|current.*location|where.*located|where.*live|currently.*live|residence|based in|living in|offer.*hand|any.*offer|competing.*offer|other.*offer|certif|course|training|why.*(join|us|company)|reason.*interest|project|achievement|describe|explain|skill|tech|tool|stack|ex-employee|ex.*employee|former.*employee|past.*employee|worked.*before|previously.*employed|having.*pf|have.*pf|pf.*deduction|provident.*fund|\\bpf\\b|epf|uan/i;
+            for (const inp of m.querySelectorAll('input[type="text"], input[type="tel"], input[type="url"], input[type="number"], input:not([type])')) {
+                if (inp.disabled || inp.value.trim() || inp.closest('.select__control')) continue;
+                const label = getLabel(inp);
+                const key = (inp.name || inp.id || label || '').trim();
+                const ctx = `${label} ${inp.name || ''} ${inp.placeholder || ''}`.toLowerCase();
+                if (key && label.length > 4 && !knownRe.test(ctx)) {
+                    qs.push({ key, question: label, is_number: inp.type === 'number' });
+                }
+            }
+            return qs;
+        }""")
+    except Exception:
+        return []
+
+
 def _handle_screening_questions(modal, candidate: dict) -> list[str]:
     """
     Auto-detect and fill screening questions inside Wellfound apply modal:
@@ -465,13 +537,17 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             return (el.name || el.placeholder || '').trim();
         }
 
-        // 1. Textareas (intro note / cover letter / 'why this company')
+        // 1. Textareas (AI custom answers / intro note / cover letter / 'why this company')
         const textareas = m.querySelectorAll('textarea');
         for (const ta of textareas) {
             if (!ta.value.trim() && !ta.disabled) {
                 const label = getLabel(ta);
+                const fieldKey = (ta.name || ta.id || label || '').trim();
                 const taCtx = `${label} ${ta.name || ''} ${ta.placeholder || ''} ${ta.id || ''}`.toLowerCase();
-                if (/why|reason|interest/i.test(taCtx)) {
+                if (c.ai_answers && fieldKey && c.ai_answers[fieldKey]) {
+                    setVal(ta, c.ai_answers[fieldKey]);
+                    logs.push(`Filled AI textarea [${label.substring(0, 30) || fieldKey.substring(0, 20)}]`);
+                } else if (/why|reason|interest/i.test(taCtx)) {
                     setVal(ta, c.why_company || `Passionate about deploying scalable ML/AI models with hands-on expertise in ${c.role || 'AI/ML'}.`);
                     logs.push(`Filled textarea [${label.substring(0, 30) || 'why us'}]`);
                 } else if (/project|achievement|describe/i.test(taCtx)) {
@@ -498,10 +574,10 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 const lbl = label.toLowerCase();
                 for (const opt of options) {
                     const ot = opt.innerText.trim().toLowerCase();
-                    if (/clearance/i.test(lbl) && /no\b|none\b|never/i.test(ot)) { chosen = opt; break; }
-                    if (/level/i.test(lbl) && /none\b|n[/]a|not/i.test(ot)) { chosen = opt; break; }
+                    if (/clearance/i.test(lbl) && /no\\b|none\\b|never/i.test(ot)) { chosen = opt; break; }
+                    if (/level/i.test(lbl) && /none\\b|n[/]a|not/i.test(ot)) { chosen = opt; break; }
                     if (/export/i.test(lbl) && /non.*us|other|foreign|none/i.test(ot)) { chosen = opt; break; }
-                    if (/state|province/i.test(lbl) && /uttar pradesh|up\b|other/i.test(ot)) { chosen = opt; break; }
+                    if (/state|province/i.test(lbl) && /uttar pradesh|up\\b|other/i.test(ot)) { chosen = opt; break; }
                     if (/country/i.test(lbl) && /india/i.test(ot)) { chosen = opt; break; }
                     if (/pronoun/i.test(lbl) && /other|not.*listed|he|they/i.test(ot)) { chosen = opt; break; }
                     if (/location|currently in|where.*live|reside|based/i.test(lbl)) {
@@ -650,13 +726,19 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             } else if (/ex-employee|ex.*employee|former.*employee|past.*employee|ex-any|worked.*before|previously.*employed/i.test(ctx)) {
                 setVal(inp, 'No');
                 logs.push(`Filled ex-employee: No`);
-            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(ctx)) {
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\\bpf\\b|epf|uan/i.test(ctx)) {
                 setVal(inp, 'Yes');
                 logs.push(`Filled PF status: Yes`);
             } else {
-                if (inp.type === 'number') setVal(inp, '2');
-                else setVal(inp, 'Yes');
-                logs.push(`Filled default '${inp.type === 'number' ? '2' : 'Yes'}' for [${label.substring(0, 30) || name}]`);
+                const fieldKey = (inp.name || inp.id || label || '').trim();
+                if (c.ai_answers && fieldKey && c.ai_answers[fieldKey]) {
+                    setVal(inp, c.ai_answers[fieldKey]);
+                    logs.push(`Filled AI input '${c.ai_answers[fieldKey].substring(0, 30)}' for [${label.substring(0, 30) || name}]`);
+                } else {
+                    if (inp.type === 'number') setVal(inp, '2');
+                    else setVal(inp, 'Yes');
+                    logs.push(`Filled default '${inp.type === 'number' ? '2' : 'Yes'}' for [${label.substring(0, 30) || name}]`);
+                }
             }
         }
 
@@ -675,6 +757,33 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
         }
 
         // 5. Radio Groups (screening questions)
+        function getRadioOptLabel(r) {
+            if (r.id) {
+                try {
+                    const escId = CSS.escape ? CSS.escape(r.id) : r.id;
+                    const specific = m.querySelector(`label[for="${escId}"]`);
+                    if (specific) return specific.innerText.trim().toLowerCase();
+                } catch (e) {}
+            }
+            const p = r.parentElement;
+            if (p) {
+                const clone = p.cloneNode(true);
+                for (const sub of clone.querySelectorAll('input')) sub.remove();
+                const txt = clone.innerText.trim().toLowerCase();
+                if (txt) return txt;
+            }
+            return (r.value || '').toLowerCase();
+        }
+
+        function getRadioQuestionText(group) {
+            const r0 = group[0];
+            const rg = r0.closest('[data-test*="RadioGroup"], fieldset, [role="radiogroup"]');
+            const outer = (rg ? rg.parentElement : null)
+                || r0.closest('label[for*="undefined"]')
+                || r0.parentElement?.parentElement?.parentElement;
+            return ((outer || r0.parentElement?.parentElement)?.innerText || '').toLowerCase();
+        }
+
         const radioGroups = {};
         for (const r of m.querySelectorAll('input[type="radio"]')) {
             if (!radioGroups[r.name]) radioGroups[r.name] = [];
@@ -686,7 +795,17 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             if (group[0].disabled) continue;
 
             // Full text of radio container has the real question
-            const fullText = ((group[0].closest('label') || group[0].parentElement?.parentElement)?.innerText || '').toLowerCase();
+            const fullText = getRadioQuestionText(group);
+
+            // Detect strict US/local-state residency lists (e.g. Jerry.ai) where India/Remote is absent
+            if (/where do you.*reside|can only hire in the locations listed|if your location is not listed/i.test(fullText)) {
+                const hasAllowed = group.some(r => /india|uttar pradesh|noida|remote|other|worldwide|international|outside/i.test(getRadioOptLabel(r)));
+                if (!hasAllowed) {
+                    logs.push(`__INELIGIBLE__:Residency restricted to specific non-India states/regions`);
+                    return logs;
+                }
+            }
+
             let target = 'yes';
             if (/require.*sponsor|need.*sponsor|visa.*sponsor/i.test(fullText)) {
                 target = 'no';
@@ -696,7 +815,9 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 target = 'no';
             } else if (/bond|service.*agreement/i.test(fullText)) {
                 target = 'no';
-            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\bpf\b|epf|uan/i.test(fullText)) {
+            } else if (/based in.*(sf|bay area|san francisco|new york|nyc|boston|seattle|austin|us\\b|usa|united states|uk\\b|london|europe|canada)|located in.*(united states|us\\b|usa|uk\\b|canada|bay area|california|new york)/i.test(fullText)) {
+                target = 'no';
+            } else if (/having.*pf|have.*pf|pf.*deduction|provident.*fund|\\bpf\\b|epf|uan/i.test(fullText)) {
                 target = 'yes';
             }
 
@@ -704,11 +825,11 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
 
             // PRIORITY: If group offers Relocation ("ready/willing to relocate") vs Currently in/live in
             const relocateRadio = group.find(r => {
-                const optText = (((r.closest('label') || r.parentElement)?.innerText || '') + ' ' + (r.value || '')).toLowerCase();
+                const optText = getRadioOptLabel(r) + ' ' + (r.value || '').toLowerCase();
                 return /relocat|willing to move|ready to move|open to move/i.test(optText);
             });
             const currentlyInRadio = group.find(r => {
-                const optText = (((r.closest('label') || r.parentElement)?.innerText || '') + ' ' + (r.value || '')).toLowerCase();
+                const optText = getRadioOptLabel(r) + ' ' + (r.value || '').toLowerCase();
                 return /currently in|currently live|live in|reside/i.test(optText);
             });
 
@@ -717,13 +838,13 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 target = 'relocate';
             } else {
                 for (const r of group) {
-                    const optLabel = ((r.closest('label') || r.parentElement)?.innerText || '').toLowerCase();
+                    const optLabel = getRadioOptLabel(r);
                     const val = (r.value || '').toLowerCase();
-                    if (target === 'no' && (optLabel.includes('no') || val === 'false' || val === '0')) {
+                    if (target === 'no' && (/^no\\b|\\bno\\b/.test(optLabel) || val === 'false' || val === '0')) {
                         chosen = r;
                         break;
                     }
-                    if (target === 'yes' && (optLabel.includes('yes') || val === 'true' || val === '1')) {
+                    if (target === 'yes' && (/^yes\\b|\\byes\\b/.test(optLabel) || val === 'true' || val === '1')) {
                         chosen = r;
                         break;
                     }
@@ -732,13 +853,22 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             if (!chosen) chosen = group[0];
 
             try {
-                const clickTarget = chosen.closest('label') || chosen;
-                clickTarget.click();
+                if (chosen.id) {
+                    const escId = CSS.escape ? CSS.escape(chosen.id) : chosen.id;
+                    const specificLbl = m.querySelector(`label[for="${escId}"]`);
+                    if (specificLbl) specificLbl.click();
+                }
+                if (!chosen.checked) chosen.click();
             } catch (e) {}
-            chosen.checked = true;
-            chosen.dispatchEvent(new Event('change', { bubbles: true }));
-            const chosenLabel = ((chosen.closest('label') || chosen.parentElement)?.innerText || chosen.value || target).trim();
-            logs.push(`Selected radio '${chosenLabel.substring(0, 30)}' for [${fullText.split('\\n')[0].substring(0, 40)}...]`);
+            if (!chosen.checked) {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set;
+                if (setter) setter.call(chosen, true);
+                else chosen.checked = true;
+                chosen.dispatchEvent(new Event('click', { bubbles: true }));
+                chosen.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const chosenLabel = getRadioOptLabel(chosen) || chosen.value || target;
+            logs.push(`Selected radio '${chosenLabel.substring(0, 30)}' (checked=${chosen.checked}) for [${fullText.split('\\n')[0].substring(0, 40)}...]`);
         }
 
         // 6. Checkboxes (Consent / Polygraph None)
@@ -746,7 +876,7 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
         for (const cb of m.querySelectorAll('input[type="checkbox"]:not(:disabled)')) {
             if (checkedBoxes.has(cb)) continue;
             const cbLabel = ((cb.closest('label') || cb.parentElement)?.innerText || '').toLowerCase();
-            if (/^none\b/i.test(cbLabel.trim())) {
+            if (/^none\\b/i.test(cbLabel.trim())) {
                 cb.click();
                 cb.checked = true;
                 cb.dispatchEvent(new Event('change', { bubbles: true }));
@@ -941,16 +1071,28 @@ def auto_apply_to_job(
             return result
 
         # ── Check for Ineligibility / Location Restrictions ───────
+        modal_lower = modal_text.lower()
         restriction_match = None
         for phrase in [
             "does not offer visa sponsorship",
             "requires all remote workers to be in-country",
             "not accepting applications from your current location",
-            "Your profile indicates you require sponsorship",
+            "your profile indicates you require sponsorship",
+            "does not support the locations or timezones for remote work",
         ]:
-            if phrase.lower() in modal_text.lower():
+            if phrase in modal_lower:
                 restriction_match = phrase
                 break
+
+        # Detect sidebar lock: non-India country remote + Visa sponsorship Not Available + Relocation Not Allowed
+        if not restriction_match:
+            no_visa = "visa sponsorship\nnot available" in modal_lower
+            no_reloc = "relocation\nnot allowed" in modal_lower
+            m_rem = re.search(r"hires remotely in\n([^\n]+)", modal_lower)
+            if no_visa and no_reloc and m_rem:
+                rem_loc = m_rem.group(1).strip()
+                if not any(ok in rem_loc for ok in ["everywhere", "worldwide", "anywhere", "india", "global", "apac", "asia"]):
+                    restriction_match = f"Remote restricted to '{rem_loc}' with no visa sponsorship or relocation"
 
         if restriction_match:
             reason = restriction_match
@@ -1008,9 +1150,30 @@ def auto_apply_to_job(
             "project_desc":          "Built end-to-end ML, RAG, and LLM applications using Python, PyTorch, Docker, and FastAPI.",
         }
 
+        # ── Generate AI answers for any custom open-ended modal questions ──
+        custom_qs = _extract_custom_modal_questions(modal)
+        ai_answers: dict[str, str] = {}
+        for q in custom_qs[:5]:
+            ans = _generate_ai_screening_answer(
+                q["question"], candidate_data, job, ollama_base, ollama_model
+            )
+            if ans:
+                if q.get("is_number"):
+                    m_num = re.search(r"\d+(?:\.\d+)?", ans)
+                    ans = m_num.group(0) if m_num else "2"
+                ai_answers[q["key"]] = ans
+        candidate_data["ai_answers"] = ai_answers
+
         # ── Auto-fill screening questions & textareas ─────────────
         screening_logs = _handle_screening_questions(modal, candidate_data)
         for log in screening_logs:
+            if log.startswith("__INELIGIBLE__:"):
+                reason = log.split(":", 1)[1].strip()
+                print(f"[WF Apply] 🚫 Ineligible: {reason}")
+                result["status"]  = "ineligible"
+                result["message"] = f"Ineligible: {reason}"
+                _close_any_blocking_modal(page)
+                return result
             print(f"[WF Apply] 📝 {log}")
 
         time.sleep(random.uniform(1.0, 1.8))
@@ -1088,10 +1251,18 @@ def auto_apply_to_job(
                 const errs = Array.from(m.querySelectorAll('[class*="error"], [class*="Error"], [aria-invalid="true"], [role="alert"], p[class*="text-red"], span[class*="text-red"]'));
                 return errs.map(e => e.innerText.trim()).filter(Boolean).slice(0, 5);
             }""")
+            err_joined = ", ".join(errors) if errors else ""
             if errors:
-                print(f"[WF Apply] ⚠️ Form validation error(s): {', '.join(errors)}")
-            result["status"]  = "failed"
-            result["message"] = f"Modal submission incomplete ({', '.join(errors) if errors else 'required screening question or error'})"
+                print(f"[WF Apply] ⚠️ Form validation error(s): {err_joined}")
+            if any(p in err_joined.lower() for p in [
+                "does not support the locations or timezones",
+                "not accepting applications from your current location",
+            ]):
+                result["status"]  = "ineligible"
+                result["message"] = f"Ineligible: {err_joined[:120]}"
+            else:
+                result["status"]  = "failed"
+                result["message"] = f"Modal submission incomplete ({err_joined if err_joined else 'required screening question or error'})"
             _close_any_blocking_modal(page)
 
     except Exception as e:

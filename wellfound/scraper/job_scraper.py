@@ -274,6 +274,10 @@ def _scrape_role_pages(
             page.goto(url, wait_until="load", timeout=40000)
             _wait_for_react(page, seconds=7)
 
+            if "/role/" not in page.url and slug != "remote":
+                print(f"[WF Scraper]   ⚠️  Slug '{slug}' redirected to {page.url} (generic feed) — skipping")
+                break
+
             jobs = _parse_apollo_state(page)
             new  = [j for j in jobs if j["job_id"] not in seen_ids]
             seen_ids.update(j["job_id"] for j in new)

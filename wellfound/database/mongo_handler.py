@@ -92,6 +92,17 @@ class WellfoundMongoHandler:
     def was_applied(self, job_id: str) -> bool:
         return self.applied.find_one({"job_id": job_id}) is not None
 
+    def get_applies_last_24h(self) -> int:
+        """Count successful applications submitted in the last 24 hours."""
+        cutoff = datetime.utcnow() - timedelta(hours=24)
+        try:
+            return self.applied.count_documents({
+                "status": "applied",
+                "applied_at": {"$gte": cutoff},
+            })
+        except Exception:
+            return 0
+
     # ── Emails (from job descriptions) ───────────────────────────
     def save_email(self, record: dict) -> bool:
         """Save extracted recruiter email. Returns True if new."""

@@ -74,9 +74,10 @@ class WellfoundConfig:
     # Role slugs from wellfound.com/role/<slug>
     ROLE_SLUGS: list[str] = _list(
         "WELLFOUND_ROLE_SLUGS",
-        "machine-learning-engineer,ai-engineer,data-scientist,"
-        "python-developer,ml-engineer,generative-ai-engineer,"
-        "ai-researcher,applied-scientist,llm-engineer"
+        "machine-learning-engineer,ai-engineer,artificial-intelligence-engineer,"
+        "deep-learning,computer-vision,natural-language-processing,"
+        "data-scientist,data-engineer,analytics-engineer,"
+        "python-developer,backend-engineer,software-engineer"
     )
     # Optional location slug e.g. "india", "bengaluru", "remote"
     LOCATION_SLUG: str = os.getenv("WELLFOUND_LOCATION", "india")

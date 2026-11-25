@@ -259,9 +259,14 @@ def run_pipeline():
                 print("[Pipeline] ⚠️  No jobs scraped — falling back to MongoDB backlog...")
                 all_jobs = list(db.jobs.find({}))
             else:
-                # Save to MongoDB
-                new_jobs = sum(1 for j in all_jobs if db.save_job(j))
-                print(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
+                # Filter before saving so >3y / senior / ineligible jobs don't clutter wf_scraped_jobs
+                eligible_scraped = [j for j in all_jobs if is_job_relevant(j)[0]]
+                new_jobs = sum(1 for j in eligible_scraped if db.save_job(j))
+                filtered_out = len(all_jobs) - len(eligible_scraped)
+                print(
+                    f"[Pipeline] 💾 {new_jobs} new relevant jobs saved "
+                    f"({len(eligible_scraped) - new_jobs} duplicates, {filtered_out} filtered out)"
+                )
         else:
             print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
             print("\n[Pipeline] ⏭️  WF_SCRAPE_MODE=false — Skipping web scrape")
@@ -273,15 +278,29 @@ def run_pipeline():
             db.close()
             return
 
-        # ── STEP 2: Relevance Filter ─────────────────────────────
+        # ── STEP 2: Relevance Filter & Collection Cleanup ───────
         print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
         relevant, skipped = [], 0
+        rejected_ids: list[str] = []
         for j in all_jobs:
             ok, reason = is_job_relevant(j)
             if ok:
                 relevant.append(j)
             else:
                 skipped += 1
+                if j.get("job_id"):
+                    rejected_ids.append(j["job_id"])
+
+        # Also clean any legacy unapplied irrelevant jobs already sitting in wf_scraped_jobs
+        if Config.SCRAPE_MODE:
+            rejected_ids.extend(
+                doc["job_id"]
+                for doc in db.jobs.find({})
+                if doc.get("job_id") and not is_job_relevant(doc)[0]
+            )
+        cleaned_count = db.clean_irrelevant_jobs(rejected_ids)
+        if cleaned_count:
+            print(f"[Filter] 🧹 Cleaned {cleaned_count} irrelevant/over-experience jobs from wf_scraped_jobs")
 
         # Check already-applied status for clarity
         applied_cutoff = datetime.now(timezone.utc) - timedelta(days=Config.APPLY_COOLDOWN_DAYS)

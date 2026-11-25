@@ -83,15 +83,32 @@ def check_ollama(base_url: str, model: str) -> bool:
 
 
 def is_job_relevant(job: dict, target_keywords: list[str], max_exp: float) -> bool:
-    """Filter by role title keywords and maximum experience threshold."""
-    text = f"{job.get('title', '')} {job.get('description', '')}".lower()
+    """Filter by role title keywords, seniority bounds, and maximum experience threshold."""
+    title = (job.get("title") or "").strip()
+    title_lower = title.lower()
+    text = f"{title} {job.get('description', '')}".lower()
 
-    # Relevancy check
-    matched = any(kw.lower() in text for kw in target_keywords)
+    # 1. Word-boundary check for short tokens (e.g. 'ai', 'ml', 'nlp', 'llm')
+    matched = any(
+        (re.search(r'\b' + re.escape(kw.lower()) + r'\b', text) if len(kw.strip()) <= 4 else kw.lower() in text)
+        for kw in target_keywords
+    )
     if not matched:
         return False
 
-    # Experience check
+    # 2. Seniority exclusion when targeting <= 3 years
+    if max_exp <= 3.0:
+        senior_indicators = [
+            "senior", "sr.", "sr ", "lead", "principal", "staff",
+            "director", "vp", "head of", "chief", "architect", "manager",
+        ]
+        junior_indicators = ["junior", "jr", "intern", "associate", "entry", "fresher", "trainee"]
+        has_junior = any(re.search(r'\b' + re.escape(ind) + r'\b', title_lower) for ind in junior_indicators)
+        has_senior = any(re.search(r'\b' + re.escape(ind) + r'\b', title_lower) for ind in senior_indicators)
+        if has_senior and not has_junior:
+            return False
+
+    # 3. Experience check
     min_exp = job.get("min_exp", 0.0)
     if min_exp > max_exp:
         return False
@@ -285,10 +302,17 @@ def run_pipeline():
 
     # ── STEP 3: Auto-Apply (Native Naukri) ────────────────────────
     if Config.AUTO_APPLY and relevant:
-        print_step(3, f"AUTO-APPLY TO NAUKRI JOBS (max {Config.MAX_APPLIES_PER_DAY}/day)")
-        jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
-        pending = [j for j in jobs_to_apply
-                   if j.get("job_id") in relevant_ids][:Config.MAX_APPLIES_PER_DAY]
+        print_step(3, f"AUTO-APPLY TO NAUKRI JOBS (max {Config.MAX_APPLIES_PER_DAY}/24h)")
+        applied_24h = db.get_applies_last_24h()
+        remaining_quota = max(0, Config.MAX_APPLIES_PER_DAY - applied_24h)
+        if remaining_quota == 0:
+            print(f"[Apply] 🛑 24-hour daily quota reached ({applied_24h}/{Config.MAX_APPLIES_PER_DAY}) — skipping auto-apply")
+            pending = []
+        else:
+            jobs_to_apply = db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
+            pending = [j for j in jobs_to_apply
+                       if j.get("job_id") in relevant_ids][:remaining_quota]
+            print(f"[Apply] 📊 24h Quota: {applied_24h}/{Config.MAX_APPLIES_PER_DAY} used ({remaining_quota} remaining)")
 
         limit_reached_flag = False
         if pending:
@@ -407,11 +431,14 @@ def run_pipeline():
 
     for item in pending_emails[:Config.MAX_EMAILS_PER_DAY]:
         em = item.get("email")
-        if em and verify_email(em):
+        ok, reason = verify_email(em) if em else (False, "empty")
+        if ok:
             verified_emails.append(item)
             print(f"[Verifier] ✅ {em} → MX valid")
         else:
-            print(f"[Verifier] ❌ {em} → MX not found — skipped")
+            if em:
+                db.mark_email_invalid(em, reason or "invalid_mx")
+            print(f"[Verifier] ❌ {em} → {reason or 'MX not found'} — skipped")
 
     print(f"[Pipeline] 🎯 {len(verified_emails)} verified emails ready to send")
 
@@ -446,6 +473,8 @@ def run_pipeline():
                 print(f"[Email] ✉️  Dispatched to {recipient}")
             else:
                 err = res.get("error") if isinstance(res, dict) else "unknown"
+                if err and any(k in err.lower() for k in ("refused", "invalid", "550", "not exist")):
+                    db.mark_email_invalid(recipient, err[:100])
                 print(f"[Email] ❌ Failed to dispatch to {recipient}: {err}")
 
             time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,

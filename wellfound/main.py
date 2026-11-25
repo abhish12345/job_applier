@@ -332,6 +332,7 @@ def run_pipeline():
                         your_mobile=Config.YOUR_MOBILE,
                         your_linkedin=Config.YOUR_LINKEDIN,
                         your_github=Config.YOUR_GITHUB,
+                        your_portfolio=Config.YOUR_PORTFOLIO,
                         current_ctc=Config.CURRENT_CTC,
                         expected_ctc=Config.EXPECTED_CTC,
                         notice_period=Config.NOTICE_PERIOD,
@@ -425,12 +426,14 @@ def run_pipeline():
     verified = []
     for rec in pending_emails:
         em = rec.get("email", "")
-        ok, _ = verify_email(em)
+        ok, reason = verify_email(em)
         if ok:
             print(f"[Verifier] ✅ {em} → Active Mail Server confirmed")
             verified.append(rec)
         else:
-            print(f"[Verifier] ❌ {em} → MX not found — skipped")
+            if em:
+                db.mark_email_invalid(em, reason or "invalid_mx")
+            print(f"[Verifier] ❌ {em} → {reason or 'MX not found'} — skipped")
 
     print(f"[Pipeline] 🎯 {len(verified)} verified emails ready to send")
 
@@ -465,7 +468,10 @@ def run_pipeline():
             sent_count += 1
             print(f"[Mailer] ✅ Sent → {email}")
         else:
-            print(f"[Mailer] ❌ Failed → {email} | {result.get('error', '')}")
+            err = result.get("error", "")
+            if err and any(k in err.lower() for k in ("refused", "invalid", "550", "not exist")):
+                db.mark_email_invalid(email, err[:100])
+            print(f"[Mailer] ❌ Failed → {email} | {err}")
 
         if i < len(to_send):
             mailer._human_send_delay()

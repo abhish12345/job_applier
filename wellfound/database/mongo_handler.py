@@ -137,15 +137,25 @@ class WellfoundMongoHandler:
             print(f"[WF MongoDB] save_email error: {e}")
             return False
 
+    def mark_email_invalid(self, email: str, reason: str = "invalid"):
+        """Mark an email invalid or bounced so it is not re-queued."""
+        try:
+            self.emails.update_one(
+                {"email": email.lower().strip()},
+                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.utcnow()}},
+            )
+        except Exception:
+            pass
+
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
-        """Return emails not sent in the last cooldown_days."""
+        """Return emails not sent in the last cooldown_days and not marked invalid/bounced."""
         cutoff = datetime.utcnow() - timedelta(days=cooldown_days)
         recently_sent = set(
             d["email"] for d in self.sent.find(
                 {"sent_at": {"$gte": cutoff}}, {"email": 1}
             )
         )
-        query = {}
+        query = {"status": {"$nin": ["invalid", "invalid_mx", "bounced"]}}
         if recently_sent:
             query["email"] = {"$nin": list(recently_sent)}
         return list(self.emails.find(query))
@@ -153,13 +163,18 @@ class WellfoundMongoHandler:
     # ── Sent emails ───────────────────────────────────────────────
     def log_sent_email(self, email: str, subject: str, company: str = ""):
         try:
+            norm = email.lower().strip()
             self.sent.insert_one({
-                "email":   email,
+                "email":   norm,
                 "subject": subject,
                 "company": company,
                 "sent_at": datetime.utcnow(),
                 "source":  "wellfound",
             })
+            self.emails.update_one(
+                {"email": norm},
+                {"$set": {"status": "sent", "last_sent_at": datetime.utcnow()}},
+            )
         except Exception as e:
             print(f"[WF MongoDB] log_sent_email error: {e}")
 

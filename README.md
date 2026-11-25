@@ -150,6 +150,10 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 ├── database/                   # Shared MongoDB operations
 │   └── mongo_handler.py        # LinkedIn database handler (deduplication & cooldown)
 │
+├── tools/                      # Shared utility scripts
+│   ├── export_cookies.py       # Export session cookies
+│   └── dashboard.py            # Unified LinkedIn + Wellfound + Naukri funnel dashboard
+│
 └── assets/                     # Resumes and documents
     └── README.txt              # Place your PDF resume here (e.g., resume.pdf)
 ```

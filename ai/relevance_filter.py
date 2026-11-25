@@ -26,7 +26,7 @@ EXPERIENCE_PATTERNS = [
 
 # Fresher / entry-level keywords
 FRESHER_KEYWORDS = [
-    "fresher", "freshers", "entry level", "entry-level", "graduate",
+    "fresher", "freshers", "entry level", "entry-level", "new grad", "recent graduate",
     "intern", "internship", "0-1 year", "0-2 years", "0-1 yr", "0 to 1", "junior"
 ]
 
@@ -43,9 +43,12 @@ def extract_required_experience(text: str) -> dict:
     Returns: {"min_years": float or None, "max_years": float or None, "is_fresher": bool}
     """
     text_lower = text.lower()
+    first_line = text_lower.splitlines()[0] if text_lower.splitlines() else ""
+    has_high_exp = bool(re.search(r'(?<!\d)(?:[4-9]|1\d)\s*\+?\s*(?:years?|yrs?|yoe)\b', text_lower))
+    is_intern_headline = bool(re.search(r'\b(?:intern|internship|fresher|new grad|entry[- ]level)\b', first_line))
 
-    # Check for fresher keywords
-    if any(k in text_lower for k in FRESHER_KEYWORDS):
+    # Check for fresher keywords (avoid early return when senior exp >= 4y is explicitly required)
+    if is_intern_headline or (not has_high_exp and any(k in text_lower for k in FRESHER_KEYWORDS)):
         return {"min_years": 0.0, "max_years": 1.0, "is_fresher": True}
 
     found_mins = []

@@ -80,6 +80,17 @@ class NaukriMongoHandler:
     def was_applied(self, job_id: str) -> bool:
         return self.applied.find_one({"job_id": job_id}) is not None
 
+    def get_applies_last_24h(self) -> int:
+        """Count successful applications submitted in the last 24 hours."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        try:
+            return self.applied.count_documents({
+                "status": "applied",
+                "applied_at": {"$gte": cutoff},
+            })
+        except Exception:
+            return 0
+
     # ── Emails (from job descriptions) ───────────────────────────
     def save_email(self, record: dict) -> bool:
         """Save extracted recruiter email. Returns True if new."""
@@ -93,15 +104,25 @@ class NaukriMongoHandler:
             print(f"[Naukri MongoDB] save_email error: {e}")
             return False
 
+    def mark_email_invalid(self, email: str, reason: str = "invalid"):
+        """Mark an email invalid/bounced so it is not re-queued."""
+        try:
+            self.emails.update_one(
+                {"email": email.lower().strip()},
+                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.now(timezone.utc)}},
+            )
+        except Exception:
+            pass
+
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
-        """Return emails not sent in the last cooldown_days."""
+        """Return emails not sent in the last cooldown_days and not marked invalid/bounced."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
         recently_sent = set(
             d["email"] for d in self.sent.find(
                 {"sent_at": {"$gte": cutoff}}, {"email": 1}
             )
         )
-        query = {}
+        query = {"status": {"$nin": ["invalid", "invalid_mx", "bounced"]}}
         if recently_sent:
             query["email"] = {"$nin": list(recently_sent)}
         return list(self.emails.find(query))

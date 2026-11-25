@@ -625,6 +625,9 @@ def _check_naukri_limit_reached(page: Page) -> tuple[bool, str]:
     Returns (is_limited, reason_message).
     """
     limit_selectors = [
+        "div:has-text('daily quota')",
+        "div:has-text('quota is expired')",
+        "div:has-text('quota expired')",
         "div:has-text('daily application limit')",
         "div:has-text('maximum application limit')",
         "div:has-text('quota exhausted')",
@@ -637,11 +640,17 @@ def _check_naukri_limit_reached(page: Page) -> tuple[bool, str]:
         "div:has-text('exceeded your daily')",
         "div:has-text('exceeded the maximum')",
         "div:has-text('apply limit exceeded')",
+        "p:has-text('daily quota')",
+        "p:has-text('quota is expired')",
         "p:has-text('daily application limit')",
         "p:has-text('limit exceeded')",
         "p:has-text('reached your daily')",
+        "span:has-text('daily quota')",
+        "span:has-text('quota is expired')",
         "span:has-text('daily application limit')",
         "span:has-text('limit exceeded')",
+        ".apply-message:has-text('quota')",
+        ".apply-message:has-text('limit')",
         "[class*='limit-exceeded']",
         "[class*='limitExceeded']",
         "[class*='quota-exhausted']",
@@ -659,13 +668,17 @@ def _check_naukri_limit_reached(page: Page) -> tuple[bool, str]:
         except Exception:
             pass
 
-    # Check chatbot messages and notification containers
+    # Check chatbot messages, apply-message banners, and notification containers
     try:
-        bot_msgs = page.query_selector_all(".chatbot_Drawer .botMsg, .botMsg, [class*='bot-message'], [class*='server-err'], .toast, .err-msg")
+        bot_msgs = page.query_selector_all(
+            ".chatbot_Drawer .botMsg, .botMsg, .apply-message, "
+            "[class*='bot-message'], [class*='server-err'], .toast, .err-msg"
+        )
         for bm in bot_msgs:
             if bm.is_visible():
                 txt = bm.inner_text().strip().lower()
                 if any(w in txt for w in [
+                    "daily quota", "quota is expired", "quota expired", "quota has expired",
                     "limit exceeded", "limit reached", "daily limit", "daily application limit",
                     "quota exhausted", "quota exceeded", "form fill limit", "reached your daily",
                     "maximum application limit", "exceeded your daily", "apply limit"
@@ -678,6 +691,12 @@ def _check_naukri_limit_reached(page: Page) -> tuple[bool, str]:
     try:
         body_text = page.inner_text("body").lower()
         limit_phrases = [
+            "your daily quota is expired",
+            "daily quota is expired",
+            "daily quota has expired",
+            "daily quota expired",
+            "quota is expired",
+            "quota expired",
             "daily application limit reached",
             "daily application limit exceeded",
             "you have reached your daily",
@@ -818,7 +837,14 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             _js_click_el(page, apply_btn)
         time.sleep(random.uniform(2.5, 3.5))
 
-        # Check if 1-Click Success occurred immediately
+        # 1. Check FIRST if daily application / quota / form fill limit is reached
+        is_limited, limit_reason = _check_naukri_limit_reached(page)
+        if is_limited:
+            result["status"]  = "limit_reached"
+            result["message"] = limit_reason
+            return result
+
+        # 2. Check if 1-Click Success occurred immediately
         # (Naukri replaces the apply button with <span class="already-applied">Applied</span>)
         for el in page.query_selector_all(".already-applied, [class*='already-applied']"):
             txt = el.inner_text().strip().lower()
@@ -828,21 +854,22 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 return result
 
         success_msg = page.query_selector(
-            ".apply-message, [class*='success-msg'], "
+            "[class*='success-msg'], "
             "div:has-text('Successfully applied'), "
             "div:has-text('Application sent'), "
             "div:has-text('Applied successfully')"
         )
+        if not success_msg:
+            msg_banner = page.query_selector(".apply-message")
+            if msg_banner and msg_banner.is_visible():
+                b_txt = msg_banner.inner_text().strip().lower()
+                if any(ok in b_txt for ok in ("successfully", "application sent", "applied")) and not any(
+                    bad in b_txt for bad in ("limit", "quota", "expired", "exceeded", "error", "fail")
+                ):
+                    success_msg = msg_banner
         if success_msg:
             result["status"]  = "applied"
             result["message"] = "Applied successfully via 1-click apply"
-            return result
-
-        # Check if daily application / form fill limit is reached
-        is_limited, limit_reason = _check_naukri_limit_reached(page)
-        if is_limited:
-            result["status"]  = "limit_reached"
-            result["message"] = limit_reason
             return result
 
         # Check if Screening Questionnaire or Chatbot opened

@@ -353,7 +353,8 @@ def run_pipeline():
                             or "limit" in status.lower()
                             or any(w in msg.lower() for w in [
                                 "limit reached", "limit exceed", "daily limit", "quota exhaust",
-                                "quota exceed", "maximum application limit", "form fill limit"
+                                "quota exceed", "quota is expired", "quota expired", "daily quota",
+                                "maximum application limit", "form fill limit"
                             ])
                         )
 

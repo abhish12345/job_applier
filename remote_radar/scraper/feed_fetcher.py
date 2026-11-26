@@ -69,8 +69,8 @@ def is_globally_eligible(location_str: str, desc_text: str = "") -> bool:
         return True
     if loc_low and any(r in loc_low for r in RESTRICTED_REGIONS):
         return False
-    # Exact country names like "USA", "US", "UK", "United States"
-    if re.search(r"\b(?:usa|us|u\.s\.|uk)\b", loc_low):
+    # Exact country/region codes like "USA", "US", "UK", "EEA"
+    if re.search(r"\b(?:usa|us|u\.s\.|uk|eea)\b", loc_low):
         return False
 
     # Check description opening for strict residency blockers

@@ -54,6 +54,20 @@ class RemoteRadarMongoHandler:
             print(f"[RR MongoDB] save_job error: {e}")
             return False
 
+    def clean_irrelevant_jobs(self, job_ids: list[str]) -> int:
+        """Remove rejected/ineligible jobs from rr_scraped_jobs so the backlog stays clean."""
+        if not job_ids:
+            return 0
+        try:
+            unique_ids = list({jid for jid in job_ids if jid})
+            if not unique_ids:
+                return 0
+            res = self.jobs.delete_many({"job_id": {"$in": unique_ids}})
+            return res.deleted_count
+        except Exception as e:
+            print(f"[RR MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
+            return 0
+
     def save_email(self, record: dict) -> bool:
         try:
             self.emails.insert_one({**record, "extracted_at": datetime.now(timezone.utc), "status": "pending"})

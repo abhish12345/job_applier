@@ -38,13 +38,21 @@ EXPORT_CSV = ROOT / "exports" / "remote_contract_jobs.csv"
 
 
 def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
-    if not job.get("eligible", True):
+    loc_low = (job.get("location") or "").strip().lower()
+    if not job.get("eligible", True) or re.search(r"\b(?:eea|eu only|emea)\b", loc_low):
         return False, f"Geo restricted ({job.get('location', '')})"
 
     title = (job.get("title") or "").strip()
     desc = (job.get("description") or "").strip()
     title_low = title.lower()
     full_text = f"{title} {desc}".lower()
+
+    # Skip candidate self-promo / "Who wants to be hired?" posts (e.g. "I'm a software engineer...")
+    if re.search(
+        r"\b(?:i['’]?m|i am)\s+(?:a|an)\s+(?:software|backend|frontend|full[- ]?stack|ai|ml|machine learning|data)\s+(?:engineer|developer|scientist)\b",
+        full_text,
+    ) and not re.search(r"\b(?:we['’]?re|we are|is)\s+hiring\b|\bjoin\s+(?:our|us)\b", full_text):
+        return False, f"Candidate self-promo post excluded: {title}"
 
     # Title guard: require engineering/AI/data role and skip sales/legal/support/raters
     non_target_titles = [
@@ -77,10 +85,14 @@ def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
         return False, "No target keywords"
 
     if Config.MAX_TARGET_EXPERIENCE <= 3.0:
-        senior_terms = ["senior", "sr.", "sr ", "lead", "principal", "staff", "director", "vp", "head of", "architect"]
+        senior_terms = [
+            "senior", "sr.", "sr ", "lead", "principal", "staff",
+            "director", "vp", "head of", "architect", "founding",
+        ]
         junior_terms = ["junior", "jr", "intern", "associate", "entry", "fresher", "new grad"]
+        title_and_loc = f"{title_low} {loc_low}"
         has_jun = any(re.search(r"\b" + re.escape(t) + r"\b", title_low) for t in junior_terms)
-        has_sen = any(re.search(r"\b" + re.escape(t) + r"\b", title_low) for t in senior_terms)
+        has_sen = any(re.search(r"\b" + re.escape(t) + r"\b", title_and_loc) for t in senior_terms)
         if has_sen and not has_jun:
             return False, f"Senior title excluded: {title}"
 
@@ -126,15 +138,36 @@ def run_pipeline(dry_run: bool = False):
     if Config.SCRAPE_MODE:
         print("\n[Step 1] Fetching Worldwide Remote, Contract & Freelance APIs...")
         all_jobs = fetch_all_remote_feeds(Config.SOURCES)
-        new_saved = sum(1 for j in all_jobs if db.save_job(j))
-        print(f"[Step 1] 💾 {new_saved} new jobs saved ({len(all_jobs) - new_saved} refreshed/duplicate)")
+        eligible_fetched = [j for j in all_jobs if is_remote_job_relevant(j)[0]]
+        new_saved = sum(1 for j in eligible_fetched if db.save_job(j))
+        filtered_out = len(all_jobs) - len(eligible_fetched)
+        print(
+            f"[Step 1] 💾 {new_saved} new relevant jobs saved "
+            f"({len(eligible_fetched) - new_saved} refreshed/duplicate, {filtered_out} filtered out)"
+        )
     else:
         print("\n[Step 1] Loading saved jobs from MongoDB...")
         all_jobs = list(db.jobs.find({}))
         print(f"[Step 1] 📂 Loaded {len(all_jobs)} jobs")
 
-    # ── STEP 2: Filter & Prioritize Contract / Freelance ─────────
-    relevant = [j for j in all_jobs if is_remote_job_relevant(j)[0]]
+    # ── STEP 2: Filter & Prioritize Contract / Freelance + Cleanup ─
+    relevant = []
+    rejected_ids: list[str] = []
+    for j in all_jobs:
+        if is_remote_job_relevant(j)[0]:
+            relevant.append(j)
+        elif j.get("job_id"):
+            rejected_ids.append(j["job_id"])
+
+    if Config.SCRAPE_MODE:
+        rejected_ids.extend(
+            doc["job_id"]
+            for doc in db.jobs.find({})
+            if doc.get("job_id") and not is_remote_job_relevant(doc)[0]
+        )
+    cleaned_count = db.clean_irrelevant_jobs(rejected_ids)
+    if cleaned_count:
+        print(f"[Step 2] 🧹 Cleaned {cleaned_count} irrelevant/ineligible jobs from rr_scraped_jobs")
     if Config.CONTRACT_FIRST:
         contracts = sorted([j for j in relevant if j.get("job_type") in ("contract", "freelance")],
                            key=lambda x: str(x.get("posted_at", "")), reverse=True)

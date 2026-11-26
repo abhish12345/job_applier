@@ -38,7 +38,7 @@ class RemoteRadarConfig:
     # ── Sources ──────────────────────────────────────────────────
     SOURCES: list[str] = _list(
         "RR_SOURCES",
-        "himalayas,remotive,jobicy,remoteok,hn_hiring",
+        "himalayas,remotive,jobicy,remoteok,hn_hiring,weworkremotely,workingnomads,arbeitnow",
     )
     SCRAPE_MODE: bool = _bool("RR_SCRAPE_MODE", True)
     CONTRACT_FIRST: bool = _bool("RR_CONTRACT_FIRST", True)

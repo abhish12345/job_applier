@@ -11,6 +11,7 @@ Fetches worldwide remote, contract, and freelance tech jobs from 5 public APIs:
 import html
 import re
 import hashlib
+import xml.etree.ElementTree as ET
 import requests
 from wellfound.scraper.job_scraper import _extract_emails, _parse_experience
 
@@ -310,12 +311,117 @@ def fetch_hn_hiring() -> list[dict]:
     return jobs
 
 
+def fetch_weworkremotely() -> list[dict]:
+    """Fetch remote programming & engineering listings from We Work Remotely RSS."""
+    jobs: list[dict] = []
+    try:
+        r = requests.get(
+            "https://weworkremotely.com/categories/remote-programming-jobs.rss",
+            headers=HEADERS,
+            timeout=20,
+        )
+        r.raise_for_status()
+        root = ET.fromstring(r.content)
+        for item in root.findall("./channel/item")[:100]:
+            raw_title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            desc_raw = item.findtext("description") or ""
+            region = (item.findtext("region") or "").strip() or "Anywhere"
+            jtype = (item.findtext("type") or "").strip()
+            pub_date = (item.findtext("pubDate") or "").strip()
+            # WWR titles are formatted "Company: Role Title"
+            if ":" in raw_title:
+                company, title = [p.strip() for p in raw_title.split(":", 1)]
+            else:
+                company, title = "WeWorkRemotely", raw_title
+            jid = hashlib.md5((link or raw_title).encode()).hexdigest()[:14]
+            jobs.append(_make_record(
+                job_id=f"wwr_{jid}",
+                source="WeWorkRemotely",
+                title=title,
+                company=company,
+                job_type=f"{jtype} {raw_title}",
+                location=region,
+                desc=desc_raw,
+                apply_url=link,
+                posted_at=pub_date,
+            ))
+    except Exception as e:
+        print(f"[RR Fetch] WeWorkRemotely error: {e}")
+    return jobs
+
+
+def fetch_workingnomads() -> list[dict]:
+    """Fetch curated global remote & contract jobs from Working Nomads API."""
+    jobs: list[dict] = []
+    try:
+        r = requests.get(
+            "https://www.workingnomads.com/api/exposed_jobs/",
+            headers=HEADERS,
+            timeout=20,
+        )
+        r.raise_for_status()
+        for j in (r.json() or [])[:120]:
+            url = (j.get("url") or "").strip()
+            jid = hashlib.md5((url or j.get("title", "")).encode()).hexdigest()[:14]
+            jobs.append(_make_record(
+                job_id=f"wn_{jid}",
+                source="WorkingNomads",
+                title=(j.get("title") or "").strip(),
+                company=(j.get("company_name") or "").strip(),
+                job_type=j.get("category_name") or "",
+                location=(j.get("location") or "").strip() or "Anywhere",
+                desc=j.get("description") or "",
+                apply_url=url,
+                posted_at=j.get("pub_date", ""),
+            ))
+    except Exception as e:
+        print(f"[RR Fetch] WorkingNomads error: {e}")
+    return jobs
+
+
+def fetch_arbeitnow() -> list[dict]:
+    """Fetch remote & contract tech jobs from Arbeitnow public API."""
+    jobs: list[dict] = []
+    try:
+        r = requests.get(
+            "https://www.arbeitnow.com/api/job-board-api",
+            headers=HEADERS,
+            timeout=20,
+        )
+        r.raise_for_status()
+        for j in (r.json().get("data") or []):
+            if not j.get("remote"):
+                continue
+            slug = str(j.get("slug") or "")
+            url = (j.get("url") or "").strip()
+            jid = slug or hashlib.md5((url or j.get("title", "")).encode()).hexdigest()[:14]
+            jtypes = " ".join(j.get("job_types") or [])
+            jobs.append(_make_record(
+                job_id=f"arb_{jid[:24]}",
+                source="Arbeitnow",
+                title=(j.get("title") or "").strip(),
+                company=(j.get("company_name") or "").strip(),
+                job_type=jtypes,
+                location=(j.get("location") or "").strip() or "Remote",
+                desc=j.get("description") or "",
+                apply_url=url,
+                posted_at=str(j.get("created_at", "")),
+            ))
+    except Exception as e:
+        print(f"[RR Fetch] Arbeitnow error: {e}")
+    return jobs
+
+
 FETCHERS = {
-    "himalayas": fetch_himalayas,
-    "remotive":  fetch_remotive,
-    "jobicy":    fetch_jobicy,
-    "remoteok":  fetch_remoteok,
-    "hn_hiring": fetch_hn_hiring,
+    "himalayas":      fetch_himalayas,
+    "remotive":       fetch_remotive,
+    "jobicy":         fetch_jobicy,
+    "remoteok":       fetch_remoteok,
+    "hn_hiring":      fetch_hn_hiring,
+    "weworkremotely": fetch_weworkremotely,
+    "workingnomads":  fetch_workingnomads,
+    "arbeitnow":      fetch_arbeitnow,
 }
 
 

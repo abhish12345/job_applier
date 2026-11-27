@@ -331,17 +331,27 @@ def extract_post_data(page: Page, post_element) -> dict | None:
 # MAIN SCRAPER
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _navigate_like_human(page: Page, url: str):
+def _navigate_like_human(page: Page, url: str, retries: int = 2) -> bool:
     """
-    Navigate to URL with human-like pre/post behaviour.
-    Avoids robotic instant navigation pattern.
+    Navigate to URL with human-like pre/post behaviour and retry on timeout.
+    Returns True if navigation succeeded, False otherwise.
     """
     # Occasionally move mouse before navigating
     if random.random() > 0.5:
         human_mouse_move(page)
         human_pause(0.3, 0.8)
 
-    page.goto(url, timeout=30000, wait_until="domcontentloaded")
+    for attempt in range(1, retries + 1):
+        try:
+            page.goto(url, timeout=60000, wait_until="domcontentloaded")
+            break
+        except Exception as e:
+            if attempt < retries:
+                print(f"[Scraper] ⚠️  Navigation attempt {attempt}/{retries} failed ({type(e).__name__}); retrying...")
+                human_pause(3.0, 6.0)
+            else:
+                print(f"[Scraper] ❌ Navigation failed after {retries} attempts: {e}")
+                return False
 
     # Simulate page load reading time
     human_pause(2.5, 5.0)
@@ -349,6 +359,7 @@ def _navigate_like_human(page: Page, url: str):
     # Initial mouse movement after page load
     human_mouse_move(page)
     human_pause(1.0, 2.5)
+    return True
 
 
 def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
@@ -361,7 +372,9 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
 
     print(f"\n[Scraper] 🔍 Search Query: '{hashtag_query}' | Last {Config.LINKEDIN_SCRAPE_DAYS} days")
 
-    _navigate_like_human(page, url)
+    if not _navigate_like_human(page, url):
+        print(f"[Scraper] ⏭️  Skipping '{hashtag_query}' due to navigation timeout/error")
+        return []
 
     posts_data    = []
     seen_keys     = set()
@@ -517,7 +530,11 @@ def run_scraper(page: Page) -> list[dict]:
     all_keys  = set()
 
     for i, hashtag_query in enumerate(Config.LINKEDIN_HASHTAGS):
-        posts = scrape_posts_for_hashtag(page, hashtag_query)
+        try:
+            posts = scrape_posts_for_hashtag(page, hashtag_query)
+        except Exception as e:
+            print(f"[Scraper] ⚠️  Error scraping '{hashtag_query}': {e} — continuing to next query")
+            posts = []
 
         for post in posts:
             key = post.get("post_url") or post["post_text"][:100]

@@ -56,10 +56,10 @@ def _fill_ats_form_js(page: Page, candidate: dict) -> list[str]:
             } else if (/last.*name|family.*name|surname/.test(ctx)) {
                 setVal(inp, c.last_name);
                 logs.push(`last_name=${c.last_name}`);
-            } else if (/full.*name|^name$|your name/.test(ctx) && !/company|org|user/.test(ctx)) {
+            } else if (/_systemfield_name|full.*name|^name$|your name/.test(ctx) && !/company|org|user/.test(ctx)) {
                 setVal(inp, c.name);
                 logs.push(`name=${c.name}`);
-            } else if (/e-?mail/.test(ctx)) {
+            } else if (/_systemfield_email|e-?mail/.test(ctx)) {
                 setVal(inp, c.email);
                 logs.push(`email=${c.email}`);
             } else if (/phone|mobile|tel/.test(ctx)) {
@@ -72,7 +72,7 @@ def _fill_ats_form_js(page: Page, candidate: dict) -> list[str]:
             } else if (/portfolio|website|personal site|url/.test(ctx)) {
                 const u = c.portfolio || c.github || c.linkedin;
                 if (u) { setVal(inp, u); logs.push('portfolio'); }
-            } else if (/location|city|country|where.*based|reside/.test(ctx)) {
+            } else if (/location|city|country|where.*based|reside|start typing/.test(ctx)) {
                 setVal(inp, c.location);
                 logs.push(`location=${c.location}`);
             } else if (/current.*company|organization|employer/.test(ctx)) {
@@ -113,6 +113,22 @@ def _fill_ats_form_js(page: Page, candidate: dict) -> list[str]:
                     logs.push(`radio(${target})`);
                     break;
                 }
+            }
+        }
+
+        // 2b. Ashby-style <button>Yes</button> / <button>No</button> question groups
+        for (const grp of document.querySelectorAll('[class*="fieldEntry"], [class*="yesno"], div[class*="question"]')) {
+            const btns = Array.from(grp.querySelectorAll('button')).filter(b => /^(yes|no)$/i.test((b.innerText || '').trim()));
+            if (btns.length !== 2) continue;
+            if (btns.some(b => b.getAttribute('aria-pressed') === 'true' || /active|selected/i.test(b.className))) continue;
+            const qText = (grp.innerText || '').toLowerCase();
+            let target = 'yes';
+            if (/require.*sponsorship|need.*sponsorship|visa sponsorship/.test(qText)) target = 'yes';
+            else if (/authorized.*work.*in.*(us|united states|uk|canada|eu)|citizen|clearance|previously.*employed|former.*employee/.test(qText)) target = 'no';
+            const pick = btns.find(b => (b.innerText || '').trim().toLowerCase() === target);
+            if (pick) {
+                pick.click();
+                logs.push(`btn(${target})`);
             }
         }
 
@@ -244,11 +260,16 @@ def auto_apply_ats_jobs(jobs: list[dict], config, db, max_applies: int) -> dict:
                         apply_link.click()
                         page.wait_for_timeout(2000)
 
-                # Upload resume PDF
-                file_inputs = page.query_selector_all('input[type="file"]')
-                if file_inputs:
-                    file_inputs[0].set_input_files(resume_path)
+                # Upload resume PDF (prefer #_systemfield_resume on Ashby over autofill widget)
+                resume_inp = page.query_selector('input#_systemfield_resume, input[name*="resume"][type="file"]')
+                if resume_inp:
+                    resume_inp.set_input_files(resume_path)
                     page.wait_for_timeout(1200)
+                else:
+                    file_inputs = page.query_selector_all('input[type="file"]')
+                    if file_inputs:
+                        file_inputs[-1].set_input_files(resume_path)
+                        page.wait_for_timeout(1200)
 
                 # Fill inputs, radios, selects, consent checkboxes
                 logs = _fill_ats_form_js(page, candidate)
@@ -280,8 +301,10 @@ def auto_apply_ats_jobs(jobs: list[dict], config, db, max_applies: int) -> dict:
                     db.save_application({"job_id": job["job_id"], "title": title, "company": comp, "ats_type": ats, "status": "applied", "message": f"Submitted via {ats}"})
                     summary["applied"] += 1
                 else:
-                    print("[ATS Apply] ⚠️  Submission not confirmed (check required custom question or captcha)")
-                    db.save_application({"job_id": job["job_id"], "title": title, "company": comp, "ats_type": ats, "status": "failed", "message": "Confirmation text not seen"})
+                    has_captcha = bool(page.query_selector('[name="g-recaptcha-response"], .g-recaptcha, .h-captcha, [name="cf-turnstile-response"]'))
+                    msg = "CAPTCHA gated — submit manually via CSV link" if has_captcha else "Confirmation text not seen"
+                    print(f"[ATS Apply] ⚠️  {msg}")
+                    db.save_application({"job_id": job["job_id"], "title": title, "company": comp, "ats_type": ats, "status": "failed", "message": msg})
                     summary["failed"] += 1
 
             except Exception as e:

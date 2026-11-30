@@ -186,10 +186,12 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if any(k in q_lower for k in ["email", "e-mail", "mail address"]):
         return candidate.get("email", "abhishekkumarnwd71@gmail.com")
     if any(k in q_lower for k in ["phone", "mobile", "contact number", "whatsapp number"]):
-        mob = candidate.get("mobile", candidate.get("phone", "+91-9431853882"))
-        if any(w in q_lower for w in ["digit", "10", "number"]):
-            return re.sub(r"\D", "", mob)[-10:]
-        return mob
+        mob = str(candidate.get("mobile", candidate.get("phone", "+919431853882")))
+        digits = re.sub(r"\D", "", mob)
+        local_10 = digits[-10:] if len(digits) >= 10 else digits
+        if any(w in q_lower for w in ["digit", "10", "without country", "no country"]):
+            return local_10
+        return f"+91{local_10}" if local_10 else re.sub(r"[\s-]+", "", mob)
 
     # 3. Ex-Employee & Previous Employment with Organization
     if any(k in q_lower for k in [
@@ -696,8 +698,31 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 setVal(inp, c.email || 'abhishekkumarnwd71@gmail.com');
                 logs.push(`Filled email: ${c.email || 'abhishekkumarnwd71@gmail.com'}`);
             } else if (/phone|mobile|tel|contact/i.test(ctx)) {
-                setVal(inp, c.mobile);
-                logs.push(`Filled phone: ${c.mobile}`);
+                const digits = (c.mobile || '9431853882').replace(/\\D/g, '');
+                const local10 = digits.length >= 10 ? digits.slice(-10) : digits;
+                const e164 = local10 ? `+91${local10}` : (c.mobile || '').replace(/[\\s-]+/g, '');
+                const wrap = inp.closest('div, fieldset') || inp.parentElement;
+                const wrapText = wrap ? (wrap.innerText || '') : '';
+                const hasCountryPicker = !!(
+                    (wrap && wrap.querySelector('[class*="country"], [class*="dial"], .iti__flag-container, select')) ||
+                    /\\+\\d{1,3}/.test(wrapText)
+                );
+                const wantsLocal10 = (
+                    inp.type === 'number' ||
+                    inp.maxLength === 10 ||
+                    hasCountryPicker ||
+                    /10[- ]?digit|without country|^\\d{10}$/i.test(ctx)
+                );
+                let valToFill = wantsLocal10 ? local10 : e164;
+                setVal(inp, valToFill);
+                inp.dispatchEvent(new Event('blur', { bubbles: true }));
+                const postWrapText = wrap ? (wrap.innerText || '').toLowerCase() : '';
+                if (!wantsLocal10 && /invalid|valid phone|10 digit|number/i.test(postWrapText)) {
+                    valToFill = local10;
+                    setVal(inp, valToFill);
+                    inp.dispatchEvent(new Event('blur', { bubbles: true }));
+                }
+                logs.push(`Filled phone: ${valToFill}`);
             } else if (/street|address/i.test(ctx)) {
                 setVal(inp, c.street || 'Sector 62');
                 logs.push(`Filled street address: ${c.street || 'Sector 62'}`);

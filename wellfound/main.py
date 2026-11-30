@@ -198,6 +198,14 @@ def is_job_relevant(job: dict) -> tuple[bool, str]:
     if max_exp < Config.MIN_TARGET_EXPERIENCE:
         return False, f"Max exp {max_exp:.0f}y < target min {Config.MIN_TARGET_EXPERIENCE:.0f}y"
 
+    # 4. Freshness check (when live_at timestamp is available)
+    if Config.FRESHNESS_DAYS > 0:
+        live_at = float(job.get("live_at") or 0.0)
+        if live_at > 0.0:
+            age_days = (time.time() - live_at) / 86400.0
+            if age_days > Config.FRESHNESS_DAYS:
+                return False, f"Stale posting ({age_days:.0f}d > {Config.FRESHNESS_DAYS}d)"
+
     return True, f"Matched: {matched[:3]}"
 
 
@@ -360,6 +368,7 @@ def run_pipeline():
                         current_location=Config.CURRENT_LOCATION,
                         offers_in_hand=Config.OFFERS_IN_HAND,
                         relevant_experience=Config.RELEVANT_EXPERIENCE,
+                        max_post_age_days=Config.FRESHNESS_DAYS,
                     )
 
                 applied_count, external_count, ineligible_count = 0, 0, 0

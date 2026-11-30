@@ -142,6 +142,7 @@ class WellfoundConfig:
     WF_SENT_COLLECTION    = "wf_sent_emails"
 
     # ── Safety Limits ────────────────────────────────────────────
+    FRESHNESS_DAYS: int      = _int("WF_FRESHNESS_DAYS", 30)       # 0 = all time
     MAX_APPLIES_PER_DAY: int = _int("WF_MAX_APPLIES_PER_DAY", 40)
     APPLY_COOLDOWN_DAYS: int = _int("WF_APPLY_COOLDOWN_DAYS", 30)
     EMAIL_COOLDOWN_DAYS: int = _int("EMAIL_COOLDOWN_DAYS", 15)
@@ -167,6 +168,7 @@ class WellfoundConfig:
         print(f"  MongoDB URI      : {cls.MONGO_URI}")
         print(f"  Your Role        : {cls.YOUR_ROLE}")
         print(f"  Target Experience: {cls.MIN_TARGET_EXPERIENCE:.0f} - {cls.MAX_TARGET_EXPERIENCE:.0f} years")
+        print(f"  Freshness Filter : {'Last ' + str(cls.FRESHNESS_DAYS) + ' days' if cls.FRESHNESS_DAYS > 0 else 'All time'}")
         print(f"  Max Applies/Day  : {cls.MAX_APPLIES_PER_DAY}")
         print(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
         print(f"  Resume           : {cls.RESUME_PATH}")

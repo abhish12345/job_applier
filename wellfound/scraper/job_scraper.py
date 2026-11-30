@@ -215,6 +215,12 @@ def _parse_apollo_state(page: Page) -> list[dict]:
             live_at = 0.0
             if isinstance(raw_live, (int, float)):
                 live_at = float(raw_live) / 1000.0 if raw_live > 1e11 else float(raw_live)
+            elif isinstance(raw_live, str) and raw_live.strip():
+                try:
+                    from datetime import datetime as _dt
+                    live_at = _dt.fromisoformat(raw_live.strip().replace("Z", "+00:00")).timestamp()
+                except Exception:
+                    live_at = 0.0
             min_exp_raw = val.get("yearsExperienceMin")
             max_exp_raw = val.get("yearsExperienceMax")
             try:

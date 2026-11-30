@@ -973,6 +973,24 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
     }""", candidate)
 
 
+def _extract_visible_post_age_days(page_text: str) -> tuple[int | None, str]:
+    """Parse Wellfound job page text like 'Posted 7 months ago' or 'Posted 3 years ago'."""
+    if not page_text:
+        return None, ""
+    head = page_text[:2500].lower()
+    m = re.search(
+        r"\b(?:posted|reposted|updated)\s+(?:about\s+|over\s+|almost\s+)?"
+        r"(\d+|a|an)\s+(day|week|month|year)s?\s+ago\b",
+        head,
+    )
+    if not m:
+        return None, ""
+    qty_raw, unit = m.group(1), m.group(2)
+    qty = 1 if qty_raw in ("a", "an") else int(qty_raw)
+    mult = {"day": 1, "week": 7, "month": 30, "year": 365}[unit]
+    return qty * mult, m.group(0)
+
+
 def auto_apply_to_job(
     page: Page,
     job: dict,
@@ -994,6 +1012,7 @@ def auto_apply_to_job(
     current_location: str = "Uttar Pradesh, India",
     offers_in_hand: str = "1",
     relevant_experience: str = "2 years",
+    max_post_age_days: int = 30,
 ) -> dict:
     """
     Navigate to job page, click Apply, handle screening questions, fill intro note, submit.
@@ -1051,6 +1070,19 @@ def auto_apply_to_job(
                 result["status"]  = "closed"
                 result["message"] = "Job has expired or is closed (404)"
                 return result
+
+            # 1b. Check visible posting age on page (skip 7-month / 3-year-old stale listings)
+            if max_post_age_days > 0:
+                try:
+                    body_head = page.locator("body").inner_text(timeout=1500)
+                except Exception:
+                    body_head = ""
+                age_days, age_label = _extract_visible_post_age_days(body_head)
+                if age_days is not None and age_days > max_post_age_days:
+                    print(f"[WF Apply] ⏳ Skipping stale posting: '{age_label}' (> {max_post_age_days}d)")
+                    result["status"]  = "ineligible"
+                    result["message"] = f"Stale posting ({age_label}) > {max_post_age_days}d"
+                    return result
 
             # 2. Check if already applied or shows Undo (scoped to avoid navbar links)
             already = page.evaluate("""() => {

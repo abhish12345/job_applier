@@ -59,6 +59,8 @@ RESTRICTED_REGIONS = (
 IGNORED_EMAIL_PREFIXES = (
     "privacy@", "security@", "securityreporting@", "legal@", "abuse@",
     "noreply@", "no-reply@", "donotreply@", "support@", "dmca@", "compliance@",
+    "accommodations@", "accommodation@", "accessibility@", "disability@",
+    "eeo@", "gdpr@", "dpo@", "press@", "media@",
 )
 
 

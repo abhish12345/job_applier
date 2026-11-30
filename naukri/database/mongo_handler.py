@@ -4,6 +4,7 @@ MongoDB persistence layer for the Naukri pipeline.
 Tracks scraped jobs, applications, extracted emails, and sent emails.
 """
 
+import re
 from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
@@ -45,8 +46,49 @@ class NaukriMongoHandler:
             print(f"[Naukri MongoDB] save_job error: {e}")
             return False
 
+    @staticmethod
+    def _parse_posted_age_days(posted_date: str | None) -> float | None:
+        """Convert Naukri posted_date strings ('Just now', '3 days ago', '3+ weeks ago') to age in days."""
+        if not posted_date:
+            return None
+        t = str(posted_date).strip().lower()
+        if not t or t in ("none", "recent", "na", "n/a"):
+            return None
+        if "just now" in t or t == "today":
+            return 0.0
+        if "few hour" in t:
+            return 0.2
+        m = re.search(r"(\d+)\s*\+?\s*hour", t)
+        if m:
+            return round(int(m.group(1)) / 24.0, 2)
+        m = re.search(r"(\d+)\s*(\+)?\s*day", t)
+        if m:
+            return float(m.group(1)) + (1.0 if m.group(2) else 0.0)
+        m = re.search(r"(\d+)\s*(\+)?\s*week", t)
+        if m:
+            return float(m.group(1)) * 7.0 + (4.0 if m.group(2) else 0.0)
+        m = re.search(r"(\d+)\s*(\+)?\s*month", t)
+        if m:
+            return float(m.group(1)) * 30.0 + (15.0 if m.group(2) else 0.0)
+        return None
+
+    @classmethod
+    def _job_recency_key(cls, doc: dict) -> tuple[float, int]:
+        """Sort key (newest estimated post timestamp first, known dates preferred on ties)."""
+        scraped = doc.get("scraped_at")
+        if isinstance(scraped, datetime):
+            if scraped.tzinfo is None:
+                scraped = scraped.replace(tzinfo=timezone.utc)
+        else:
+            scraped = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+        age_days = cls._parse_posted_age_days(doc.get("posted_date"))
+        effective_age = age_days if age_days is not None else 7.0
+        est_posted = scraped - timedelta(days=effective_age)
+        return (est_posted.timestamp(), 1 if age_days is not None else 0)
+
     def get_jobs_not_applied(self, cooldown_days: int = 30) -> list[dict]:
-        """Return jobs not yet successfully applied to, closed, or ineligible."""
+        """Return unapplied jobs sorted by estimated posted date (latest first)."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
         applied_ids = set(
             d["job_id"] for d in self.applied.find(
@@ -60,7 +102,9 @@ class NaukriMongoHandler:
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
-        return list(self.jobs.find(query))
+        jobs = list(self.jobs.find(query))
+        jobs.sort(key=self._job_recency_key, reverse=True)
+        return jobs
 
     def clean_irrelevant_jobs(self, job_ids: list[str]) -> int:
         """Remove unapplied rejected jobs from naukri_scraped_jobs so the backlog stays clean."""

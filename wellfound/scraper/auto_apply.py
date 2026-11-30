@@ -701,24 +701,14 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 const digits = (c.mobile || '9431853882').replace(/\\D/g, '');
                 const local10 = digits.length >= 10 ? digits.slice(-10) : digits;
                 const e164 = local10 ? `+91${local10}` : (c.mobile || '').replace(/[\\s-]+/g, '');
-                const wrap = inp.closest('div, fieldset') || inp.parentElement;
-                const wrapText = wrap ? (wrap.innerText || '') : '';
-                const hasCountryPicker = !!(
-                    (wrap && wrap.querySelector('[class*="country"], [class*="dial"], .iti__flag-container, select')) ||
-                    /\\+\\d{1,3}/.test(wrapText)
-                );
-                const wantsLocal10 = (
-                    inp.type === 'number' ||
-                    inp.maxLength === 10 ||
-                    hasCountryPicker ||
-                    /10[- ]?digit|without country|^\\d{10}$/i.test(ctx)
-                );
-                let valToFill = wantsLocal10 ? local10 : e164;
+                const wrap = inp.closest('[class*="field"], [class*="Field"], fieldset') || inp.parentElement?.parentElement || inp.parentElement;
+                const wantsE164 = /\\+|country\\s*code|e\\.?164|international/i.test(ctx) && inp.type !== 'number' && inp.maxLength !== 10;
+                let valToFill = wantsE164 ? e164 : local10;
                 setVal(inp, valToFill);
                 inp.dispatchEvent(new Event('blur', { bubbles: true }));
                 const postWrapText = wrap ? (wrap.innerText || '').toLowerCase() : '';
-                if (!wantsLocal10 && /invalid|valid phone|10 digit|number/i.test(postWrapText)) {
-                    valToFill = local10;
+                if (inp.getAttribute('aria-invalid') === 'true' || /invalid|valid phone|country code/i.test(postWrapText)) {
+                    valToFill = valToFill === local10 ? e164 : local10;
                     setVal(inp, valToFill);
                     inp.dispatchEvent(new Event('blur', { bubbles: true }));
                 }
@@ -1320,8 +1310,13 @@ def auto_apply_to_job(
         else:
             # Check for validation errors inside modal
             errors = modal.evaluate("""m => {
-                const errs = Array.from(m.querySelectorAll('[class*="error"], [class*="Error"], [aria-invalid="true"], [role="alert"], p[class*="text-red"], span[class*="text-red"]'));
-                return errs.map(e => e.innerText.trim()).filter(Boolean).slice(0, 5);
+                const errs = Array.from(m.querySelectorAll('[class*="error"], [class*="Error"], [aria-invalid="true"], [role="alert"], p[class*="text-red"], span[class*="text-red"], p[class*="text-rose"], span[class*="text-rose"]'));
+                return errs.map(e => {
+                    const txt = (e.innerText || '').trim();
+                    if (txt) return txt;
+                    const lbl = e.closest('label')?.innerText?.trim() || e.getAttribute('aria-label') || e.getAttribute('name') || e.getAttribute('placeholder') || '';
+                    return lbl ? `Invalid: ${lbl.slice(0, 40)}` : '';
+                }).filter(Boolean).slice(0, 5);
             }""")
             err_joined = ", ".join(errors) if errors else ""
             if errors:

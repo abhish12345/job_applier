@@ -28,7 +28,6 @@ if str(ROOT) not in sys.path:
 from remote_radar.config import RemoteRadarConfig as Config
 from remote_radar.database.mongo_handler import RemoteRadarMongoHandler
 from remote_radar.scraper.feed_fetcher import fetch_all_ats_feeds
-from remote_radar.scraper.ats_auto_apply import auto_apply_ats_jobs
 from ai.ollama_handler import generate_email_body, generate_subject_line, check_ollama_status
 from mailer.email_verifier import verify_email
 from mailer.smtp_handler import SMTPHandler
@@ -123,24 +122,27 @@ def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
 
 def _export_csv(jobs: list[dict]):
     EXPORT_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with open(EXPORT_CSV, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=["source", "ats_type", "eligibility_reason", "company", "title", "location", "apply_url", "emails", "posted_at"],
-        )
-        writer.writeheader()
-        for j in jobs:
-            writer.writerow({
-                "source":             j.get("source", ""),
-                "ats_type":           j.get("ats_type", ""),
-                "eligibility_reason": j.get("eligibility_reason", ""),
-                "company":            j.get("company", ""),
-                "title":              j.get("title", ""),
-                "location":           j.get("location", ""),
-                "apply_url":          j.get("apply_url", ""),
-                "emails":             ", ".join(j.get("emails", [])),
-                "posted_at":          j.get("posted_at", ""),
-            })
+    try:
+        with open(EXPORT_CSV, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=["source", "ats_type", "eligibility_reason", "company", "title", "location", "apply_url", "emails", "posted_at"],
+            )
+            writer.writeheader()
+            for j in jobs:
+                writer.writerow({
+                    "source":             j.get("source", ""),
+                    "ats_type":           j.get("ats_type", ""),
+                    "eligibility_reason": j.get("eligibility_reason", ""),
+                    "company":            j.get("company", ""),
+                    "title":              j.get("title", ""),
+                    "location":           j.get("location", ""),
+                    "apply_url":          j.get("apply_url", ""),
+                    "emails":             ", ".join(j.get("emails", [])),
+                    "posted_at":          j.get("posted_at", ""),
+                })
+    except PermissionError:
+        print(f"[Step 2] ⚠️  Could not overwrite {EXPORT_CSV.name} (file open in another program) — continuing")
 
 
 def run_pipeline(dry_run: bool = False):
@@ -189,25 +191,13 @@ def run_pipeline(dry_run: bool = False):
         print(f"[Step 2] 🧹 Cleaned {cleaned_count} irrelevant/ineligible jobs from rr_scraped_jobs")
 
     relevant.sort(key=lambda x: str(x.get("posted_at", "")), reverse=True)
-    print(f"\n[Step 2] 🎯 {len(relevant)} eligible startup matches ({len(all_jobs) - len(relevant)} skipped)")
-    _export_csv(relevant)
-    print(f"[Step 2] 📄 Exported {len(relevant)} matches → {EXPORT_CSV}")
+    email_matches = [j for j in relevant if j.get("emails")]
+    print(f"\n[Step 2] 🎯 {len(relevant)} eligible startup matches ({len(email_matches)} with direct emails | {len(all_jobs) - len(relevant)} skipped)")
+    _export_csv(email_matches)
 
-    # ── STEP 3: Auto-Apply on Ashby / Greenhouse / Lever ─────────
-    apply_summary = {"applied": 0, "failed": 0, "skipped": 0}
-    if Config.AUTO_APPLY and not dry_run:
-        used_24h = db.get_applies_last_24h()
-        rem_quota = max(0, Config.MAX_APPLIES_PER_DAY - used_24h)
-        relevant_ids = {j.get("job_id") for j in relevant}
-        pending_apply = [j for j in db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS) if j.get("job_id") in relevant_ids]
-        ats_pending = [j for j in pending_apply if j.get("ats_type") in ("ashby", "greenhouse", "lever")][:rem_quota]
-        print(f"\n[Step 3] 🤖 Auto-Apply: {len(ats_pending)} ATS forms queued (24h quota {used_24h}/{Config.MAX_APPLIES_PER_DAY})")
-        if ats_pending:
-            apply_summary = auto_apply_ats_jobs(ats_pending, Config, db, rem_quota)
-
-    # ── STEP 4: Save, MX-Verify & Cold Email Founder/Recruiters ──
+    # ── STEP 3: Save, MX-Verify & Cold Email Founder/Recruiters ──
     new_emails = 0
-    for j in relevant:
+    for j in email_matches:
         for em in j.get("emails", []):
             rec = {
                 "email":     em,
@@ -220,7 +210,7 @@ def run_pipeline(dry_run: bool = False):
             }
             if db.save_email(rec):
                 new_emails += 1
-    print(f"\n[Step 4] 📧 {new_emails} new direct founder/recruiter emails saved")
+    print(f"\n[Step 3] 📧 {new_emails} new direct founder/recruiter emails saved")
 
     pending = db.get_pending_emails(Config.EMAIL_COOLDOWN_DAYS)
     verified = []
@@ -231,13 +221,13 @@ def run_pipeline(dry_run: bool = False):
             verified.append(rec)
         elif em:
             db.mark_email_invalid(em, reason or "invalid_mx")
-    print(f"[Step 4] ✅ {len(verified)} MX-verified emails ready (dry_run={dry_run})")
+    print(f"[Step 3] ✅ {len(verified)} MX-verified emails ready (dry_run={dry_run})")
 
     sent_count = 0
     if verified and not dry_run:
         ollama = check_ollama_status()
         if not ollama["running"]:
-            print("[Step 4] ⚠️  Ollama not reachable — using fallback templates")
+            print("[Step 3] ⚠️  Ollama not reachable — using fallback templates")
         mailer = SMTPHandler()
         resume_file = str(ROOT / Config.RESUME_PATH) if Config.RESUME_PATH else None
         for i, rec in enumerate(verified, 1):
@@ -255,13 +245,8 @@ def run_pipeline(dry_run: bool = False):
             if i < len(verified):
                 mailer._human_send_delay()
 
-    print("\n🔗 TOP ELIGIBLE STARTUP MATCHES:")
-    for i, j in enumerate(relevant[:15], 1):
-        print(f"  {i:2d}. [{j['source']} | {j.get('eligibility_reason', '')}] {j['title']} ({j['location']})")
-        print(f"      {j['apply_url']}")
-
     elapsed = str(datetime.now() - start_time).split(".")[0]
-    print(f"\n[Startup Radar] 🏁 Done in {elapsed} | Matched: {len(relevant)} | Applied: {apply_summary['applied']} | Failed: {apply_summary['failed']} | Emails sent: {sent_count}")
+    print(f"\n[Remote Radar] 🏁 Done in {elapsed} | Direct-email matches: {len(email_matches)} | Emails sent: {sent_count}")
     db.close()
 
 

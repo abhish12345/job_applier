@@ -48,8 +48,6 @@ class RemoteRadarConfig:
     LEVER_SLUGS: list[str] = _list("RR_LEVER_SLUGS", "meesho")
 
     SCRAPE_MODE: bool = _bool("RR_SCRAPE_MODE", True)
-    AUTO_APPLY: bool  = _bool("RR_AUTO_APPLY", True)
-    HEADLESS: bool    = _bool("RR_HEADLESS", True)
 
     # ── Filters ──────────────────────────────────────────────────
     MAX_TARGET_EXPERIENCE: float = float(
@@ -103,14 +101,13 @@ class RemoteRadarConfig:
     @classmethod
     def display(cls):
         print("=" * 60)
-        print("🚀 STARTUP ATS RADAR & AUTO-APPLIER (Ashby/Greenhouse/Lever)")
+        print("🚀 REMOTE RADAR (100% Automated Cold Email Pipeline)")
         print("=" * 60)
         print(f"  Sources          : {', '.join(cls.SOURCES)}")
-        print(f"  Startup Boards   : {len(cls.ASHBY_SLUGS)} Ashby | {len(cls.GREENHOUSE_SLUGS)} Greenhouse | {len(cls.LEVER_SLUGS)} Lever")
-        print(f"  Mode             : {'🟢 Live Fetch + Auto-Apply + Email' if cls.SCRAPE_MODE else '🟡 MongoDB Backlog'}")
-        print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'} (Max {cls.MAX_APPLIES_PER_DAY}/24h | Headless={cls.HEADLESS})")
+        print(f"  Mode             : {'🟢 Live Fetch + Auto Cold Email' if cls.SCRAPE_MODE else '🟡 MongoDB Backlog'}")
         print(f"  Eligibility      : 🌍 Worldwide Remote | 🇮🇳 All India (Relocate) | 🛂 Visa Sponsor")
         print(f"  Max Target Exp   : <= {cls.MAX_TARGET_EXPERIENCE:.1f} years | Freshness: <= {cls.FRESHNESS_DAYS}d")
         print(f"  Ollama Model     : {cls.OLLAMA_MODEL}")
+        print(f"  SMTP Email       : {cls.SMTP_EMAIL}")
         print(f"  Resume           : {cls.RESUME_PATH}")
         print("=" * 60)

@@ -127,6 +127,7 @@ def is_job_relevant(job: dict) -> tuple[bool, str]:
         r"\bmust be a\s+(?:u\.?s\.?|united states)\s+citizen\b",
         r"\b(?:active\s+)?(?:top secret|ts/sci|dod|secret)\s+(?:security\s+)?clearance\s+(?:is\s+)?(?:required|needed)\b",
         r"\bsecurity clearance\s+(?:is\s+)?required\b",
+        r"\bpolygraph\b",
         r"\bdoes not\s+(?:offer|provide|support)\s+(?:visa\s+)?sponsorship\b",
         r"\bunable to\s+(?:offer|provide|sponsor)\s+(?:visa|sponsorship)\b",
         r"\bcannot\s+(?:offer|provide|sponsor)\s+(?:visa|sponsorship)\b",

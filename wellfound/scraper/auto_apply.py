@@ -671,6 +671,26 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
             }
         }
 
+        // 3b. Unchecked Checkbox Groups with a 'None' / 'Not applicable' option
+        const cbGroups = new Map();
+        for (const cb of m.querySelectorAll('input[type="checkbox"]:not([disabled])')) {
+            const grp = cb.closest('fieldset, [role="group"], div[class*="question"], div[class*="field"]') || cb.parentElement?.parentElement;
+            if (!grp) continue;
+            if (!cbGroups.has(grp)) cbGroups.set(grp, []);
+            cbGroups.get(grp).push(cb);
+        }
+        for (const [grp, cbs] of cbGroups.entries()) {
+            if (cbs.some(c => c.checked)) continue;
+            for (const cb of cbs) {
+                const lbl = (getLabel(cb) || cb.parentElement?.innerText || '').trim().toLowerCase();
+                if (/^(none|none of the above|not applicable|n\\/a)$/i.test(lbl)) {
+                    cb.click();
+                    logs.push(`Checked '${lbl}' checkbox`);
+                    break;
+                }
+            }
+        }
+
         // 4. Text / Tel / URL / Number Inputs
         const textInputs = m.querySelectorAll('input[type="text"], input[type="tel"], input[type="url"], input[type="number"], input:not([type])');
         for (const inp of textInputs) {
@@ -1141,6 +1161,11 @@ def auto_apply_to_job(
             "not accepting applications from your current location",
             "your profile indicates you require sponsorship",
             "does not support the locations or timezones for remote work",
+            "have you ever held a security clearance",
+            "which level of security clearance",
+            "types of polygraph",
+            "type(s) of polygraph",
+            "counterintelligence (ci) polygraph",
         ]:
             if phrase in modal_lower:
                 restriction_match = phrase

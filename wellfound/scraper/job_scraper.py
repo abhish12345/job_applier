@@ -211,6 +211,10 @@ def _parse_apollo_state(page: Page) -> list[dict]:
             remote  = bool(val.get("remote", False))
             jtype   = val.get("jobType", "")
             locs    = val.get("locationNames", [])
+            raw_live = val.get("liveAt") or val.get("postedAt") or val.get("createdAt")
+            live_at = 0.0
+            if isinstance(raw_live, (int, float)):
+                live_at = float(raw_live) / 1000.0 if raw_live > 1e11 else float(raw_live)
             min_exp_raw = val.get("yearsExperienceMin")
             max_exp_raw = val.get("yearsExperienceMax")
             try:
@@ -254,6 +258,7 @@ def _parse_apollo_state(page: Page) -> list[dict]:
                     "min_exp":     float(min_exp),
                     "max_exp":     float(max_exp),
                     "emails":      emails,
+                    "live_at":     live_at,
                     "source":      "wellfound_apollo",
                 })
 

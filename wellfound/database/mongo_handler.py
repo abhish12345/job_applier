@@ -56,6 +56,7 @@ class WellfoundMongoHandler:
                             "max_exp":      job.get("max_exp", 99.0),
                             "emails":       job.get("emails", []),
                             "apply_url":    job.get("apply_url", ""),
+                            **({"live_at": job["live_at"]} if job.get("live_at") else {}),
                             "last_seen_at": datetime.utcnow(),
                         }},
                     )
@@ -81,7 +82,15 @@ class WellfoundMongoHandler:
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
-        return list(self.jobs.find(query).sort([("last_seen_at", -1), ("scraped_at", -1)]))
+        jobs = list(self.jobs.find(query))
+        jobs.sort(
+            key=lambda d: (
+                float(d.get("live_at") or 0.0),
+                int(d["job_id"]) if str(d.get("job_id", "")).isdigit() else 0,
+            ),
+            reverse=True,
+        )
+        return jobs
 
     def clean_false_already_applied(self):
         """Clean up records falsely marked as already_applied due to navbar 'Applied' link."""

@@ -81,7 +81,7 @@ class WellfoundMongoHandler:
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
-        return list(self.jobs.find(query))
+        return list(self.jobs.find(query).sort([("last_seen_at", -1), ("scraped_at", -1)]))
 
     def clean_false_already_applied(self):
         """Clean up records falsely marked as already_applied due to navbar 'Applied' link."""

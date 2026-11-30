@@ -47,8 +47,8 @@ class MongoHandler:
             return False
 
     def get_all_posts(self) -> list:
-        """Get all scraped posts"""
-        return list(self.posts.find({}, {"_id": 0}))
+        """Get all scraped posts sorted newest first."""
+        return list(self.posts.find({}, {"_id": 0}).sort("scraped_at", -1))
 
     # ─── EMAILS ─────────────────────────────────────────────
     def save_email(self, email_data: dict) -> bool:
@@ -86,7 +86,7 @@ class MongoHandler:
         query = {
             "status": {"$nin": ["invalid", "invalid_mx", "bounced"]}
         }
-        all_emails = list(self.emails.find(query, {"_id": 0}))
+        all_emails = list(self.emails.find(query, {"_id": 0}).sort("extracted_at", -1))
         pending = []
         for e in all_emails:
             if not self.is_email_on_cooldown(e["email"]):

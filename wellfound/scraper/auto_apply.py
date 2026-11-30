@@ -974,14 +974,15 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
 
 
 def _extract_visible_post_age_days(page_text: str) -> tuple[int | None, str]:
-    """Parse Wellfound job page text like 'Posted 7 months ago' or 'Posted 3 years ago'."""
+    """Parse Wellfound job page text like 'Posted 7 months ago', '8 months ago', or '2 years ago'."""
     if not page_text:
         return None, ""
     head = page_text[:2500].lower()
     m = re.search(
-        r"\b(?:posted|reposted|updated)\s+(?:about\s+|over\s+|almost\s+)?"
+        r"(?:\b(?:posted|reposted|updated)\s+|^\s*)(?:about\s+|over\s+|almost\s+)?"
         r"(\d+|a|an)\s+(day|week|month|year)s?\s+ago\b",
         head,
+        flags=re.MULTILINE,
     )
     if not m:
         return None, ""

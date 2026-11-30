@@ -197,6 +197,26 @@ def _parse_apollo_state(page: Page) -> list[dict]:
             for ref in cinfo["job_refs"]:
                 job_to_company[ref] = cinfo
 
+        # Also map visible card age text ('8 months ago', '2 years ago') by job_id from DOM
+        dom_ages = page.evaluate("""() => {
+            const out = {};
+            const ageRe = /^\\s*(?:posted\\s+|reposted\\s+)?(?:about\\s+|over\\s+|almost\\s+)?(\\d+|a|an)\\s+(day|week|month|year)s?\\s+ago\\s*$/i;
+            for (const a of document.querySelectorAll('a[href*="/jobs/"]')) {
+                const mId = (a.getAttribute('href') || '').match(/\\/jobs\\/(\\d+)/);
+                if (!mId) continue;
+                const row = a.closest('div[class*="styles_component"], li, div') || a.parentElement?.parentElement;
+                if (!row) continue;
+                for (const el of row.querySelectorAll('span, div, p, time')) {
+                    const t = (el.innerText || '').trim();
+                    if (t.length <= 35 && ageRe.test(t)) {
+                        out[mId[1]] = t;
+                        break;
+                    }
+                }
+            }
+            return out;
+        }""") or {}
+
         # Extract all JobListingSearchResult objects
         jobs: list[dict] = []
         for key, val in apollo.items():
@@ -221,6 +241,13 @@ def _parse_apollo_state(page: Page) -> list[dict]:
                     live_at = _dt.fromisoformat(raw_live.strip().replace("Z", "+00:00")).timestamp()
                 except Exception:
                     live_at = 0.0
+            if live_at == 0.0 and jid in dom_ages:
+                m_age = re.search(r"(\d+|a|an)\s+(day|week|month|year)s?\s+ago", dom_ages[jid].lower())
+                if m_age:
+                    qty = 1 if m_age.group(1) in ("a", "an") else int(m_age.group(1))
+                    mult = {"day": 1, "week": 7, "month": 30, "year": 365}[m_age.group(2)]
+                    import time as _time
+                    live_at = _time.time() - (qty * mult * 86400)
             min_exp_raw = val.get("yearsExperienceMin")
             max_exp_raw = val.get("yearsExperienceMax")
             try:

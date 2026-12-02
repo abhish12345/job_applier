@@ -112,9 +112,14 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
     """
     if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer"]):
         return None
-    asks_duration = any(w in q_lower for w in [
-        "how many", "how much", "years", "yrs", "in year", "number of year",
-        "duration", "experience in", "experience with", "exp in", "exp with",
+    asks_years = any(w in q_lower for w in [
+        "how many", "how much", "years", "yrs", "in year", "number of year", "duration",
+    ])
+    is_yes_no_prompt = bool(re.match(r"^(?:do|have|are|did|can|is|were|will|would)\s+you\b", q_lower.strip()))
+    if is_yes_no_prompt and not asks_years:
+        return None
+    asks_duration = asks_years or any(w in q_lower for w in [
+        "experience in", "experience with", "exp in", "exp with",
     ])
     if not asks_duration:
         return None

@@ -116,11 +116,16 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
     - Any other skill (e.g. C++, Java, Go, etc.) -> '1.5'
     Returns None if the question is not asking for experience years/duration.
     """
-    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer", "ctc"]):
+    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer"]):
         return None
-    asks_duration = any(w in q_lower for w in [
-        "how many", "how much", "years", "yrs", "in year", "number of year",
-        "duration", "experience in", "experience with", "exp in", "exp with",
+    asks_years = any(w in q_lower for w in [
+        "how many", "how much", "years", "yrs", "in year", "number of year", "duration",
+    ])
+    is_yes_no_prompt = bool(re.match(r"^(?:do|have|are|did|can|is|were|will|would)\s+you\b", q_lower.strip()))
+    if is_yes_no_prompt and not asks_years:
+        return None
+    asks_duration = asks_years or any(w in q_lower for w in [
+        "experience in", "experience with", "exp in", "exp with",
     ])
     if not asks_duration:
         return None
@@ -882,6 +887,8 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
         chatbot_solved = False
         if chatbot:
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
+            last_q = ""
+            repeat_q_count = 0
             for turn in range(8):
                 drawer = page.query_selector(".chatbot_Drawer, .chatbot_content, .questContainer, form[name='chatbotForm']")
                 if not drawer or not drawer.is_visible():
@@ -900,6 +907,14 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 # Check what question was asked by the chatbot
                 bot_msgs = page.query_selector_all(".chatbot_Drawer .botMsg, .botMsg, [class*='quest-text'], [class*='question-text']")
                 latest_q = bot_msgs[-1].inner_text().strip() if bot_msgs else ""
+                if latest_q and latest_q == last_q:
+                    repeat_q_count += 1
+                    if repeat_q_count >= 2:
+                        print("[Naukri Apply] ⚠️ Chatbot stuck on repeated question — stopping retry loop")
+                        break
+                else:
+                    last_q = latest_q
+                    repeat_q_count = 0
 
                 # Check if completion message
                 if any(w in latest_q.lower() for w in ["successfully applied", "application sent", "applied successfully", "thank you for applying"]):
@@ -946,11 +961,19 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                             chosen_text = chosen.inner_text().strip()
                         except Exception:
                             chosen_text = "selected"
+                        already_checked = False
                         try:
-                            chosen.click(timeout=1500)
+                            already_checked = bool(chosen.evaluate(
+                                "el => { const i = el.matches('input') ? el : el.querySelector('input') || document.getElementById(el.getAttribute('for') || ''); return !!(i && i.checked); }"
+                            ))
                         except Exception:
-                            _js_click_el(page, chosen)
-                        log_qa_entry("naukri", job, latest_q, chosen_text, field_type="chatbot_radio", solver="rule")
+                            pass
+                        if not already_checked:
+                            try:
+                                chosen.click(timeout=1500)
+                            except Exception:
+                                _js_click_el(page, chosen)
+                            log_qa_entry("naukri", job, latest_q, chosen_text, field_type="chatbot_radio", solver="rule")
                         time.sleep(0.8)
 
                 # 2. Answer text inputs inside chatbot using Ollama AI with intelligent fallback

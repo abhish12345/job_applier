@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 import requests
 from playwright.sync_api import Page
+from utils.qa_logger import log_qa_entry, update_job_qa_status
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -942,9 +943,14 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         chosen = radios[0]
                     if chosen:
                         try:
+                            chosen_text = chosen.inner_text().strip()
+                        except Exception:
+                            chosen_text = "selected"
+                        try:
                             chosen.click(timeout=1500)
                         except Exception:
                             _js_click_el(page, chosen)
+                        log_qa_entry("naukri", job, latest_q, chosen_text, field_type="chatbot_radio", solver="rule")
                         time.sleep(0.8)
 
                 # 2. Answer text inputs inside chatbot using Ollama AI with intelligent fallback
@@ -963,6 +969,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                             ollama_model=ollama_model
                         )
                         print(f"[Naukri Apply] 🤖 Screening Answer ({'AI' if ollama_base else 'Profile'}): \"{ai_answer}\"")
+                        log_qa_entry("naukri", job, latest_q, ai_answer, field_type="chatbot_text", solver="ai" if ollama_base else "rule")
                         text_input.click()
                         time.sleep(0.3)
                         page.keyboard.type(ai_answer, delay=15)
@@ -974,6 +981,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 form_logs = _solve_naukri_screening_form(page, candidate)
                 for fl in form_logs:
                     print(f"[Naukri Apply] 📝 {fl}")
+                    log_qa_entry("naukri", job, fl, fl, field_type="dom_form", solver="dom")
 
                 # 3. Click Send / Save button
                 send_btn = page.query_selector(
@@ -1065,5 +1073,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
         result["status"]  = "failed"
         result["message"] = str(e)[:200]
         _close_any_modal(page)
+    finally:
+        update_job_qa_status("naukri", job.get("job_id", ""), result["status"])
 
     return result

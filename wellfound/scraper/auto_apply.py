@@ -29,6 +29,7 @@ import random
 import json
 from pathlib import Path
 import requests
+from utils.qa_logger import log_qa_entry, update_job_qa_status
 from playwright.sync_api import Page
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -1282,6 +1283,7 @@ def auto_apply_to_job(
                     m_num = re.search(r"\d+(?:\.\d+)?", ans)
                     ans = m_num.group(0) if m_num else "2"
                 ai_answers[q["key"]] = ans
+                log_qa_entry("wellfound", job, q["question"], ans, field_type="number" if q.get("is_number") else "custom_input", solver="ai_or_rule")
         candidate_data["ai_answers"] = ai_answers
 
         # ── Auto-fill screening questions & textareas ─────────────
@@ -1295,6 +1297,7 @@ def auto_apply_to_job(
                 _close_any_blocking_modal(page)
                 return result
             print(f"[WF Apply] 📝 {log}")
+            log_qa_entry("wellfound", job, log, log, field_type="dom_form", solver="dom")
 
         time.sleep(random.uniform(1.0, 1.8))
 
@@ -1394,5 +1397,7 @@ def auto_apply_to_job(
         result["status"]  = "failed"
         result["message"] = str(e)[:200]
         _close_any_blocking_modal(page)
+    finally:
+        update_job_qa_status("wellfound", job.get("job_id", ""), result["status"])
 
     return result

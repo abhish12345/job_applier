@@ -889,7 +889,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
             print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
             last_q = ""
             repeat_q_count = 0
-            for turn in range(8):
+            for turn in range(15):
                 drawer = page.query_selector(".chatbot_Drawer, .chatbot_content, .questContainer, form[name='chatbotForm']")
                 if not drawer or not drawer.is_visible():
                     if turn > 0:
@@ -941,8 +941,8 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                             ".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')"
                         )
                     elif any(w in q_bot_lower for w in ["current ctc", "current salary", "present ctc", "current compensation"]):
-                        for pat in ["5.19", "5 - 6", "5-6", "5 to 6", "4 - 6", "4-6", "3 - 6", "3-6", "5 lac", "5 lpa", "5"]:
-                            chosen = next((r for r in radios if pat in r.inner_text().lower() and "50000" not in r.inner_text().lower()), None)
+                        for pat in ["5.19", "5 - 6", "5-6", "5 to 6", "4 - 6", "4-6", "3 - 6", "3-6", "300000 - 600000", "300000-600000", "500000", "5 lac", "5 lpa"]:
+                            chosen = next((r for r in radios if pat in r.inner_text().lower() and "50000 -" not in r.inner_text().lower() and "less than" not in r.inner_text().lower()), None)
                             if chosen:
                                 break
                     elif any(w in q_bot_lower for w in ["expected ctc", "expected salary", "desired ctc", "expected compensation"]):

@@ -926,15 +926,36 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                 if radios:
                     chosen = None
                     q_bot_lower = latest_q.lower()
-                    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond", "service agreement", "ex-employee", "ex employee", "former employee", "past employee", "ex-any", "worked here before", "worked before"]):
+                    if any(w in q_bot_lower for w in [
+                        "previously", "applied before", "interviewed", "last 6 months", "cooling",
+                        "bond", "service agreement", "ex-employee", "ex employee", "former employee",
+                        "past employee", "ex-any", "worked here before", "worked before", "worked with us",
+                        "work permit", "visa sponsorship", "require sponsorship",
+                    ]):
                         chosen = page.query_selector(
-                            ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No')"
+                            ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No'), "
+                            ".chatbot_Drawer .ssrc__label:has-text('None'), .chatbot_Drawer label:has-text('None')"
                         )
                     elif any(w in q_bot_lower for w in ["having pf", "have pf", "provident fund", "pf deduction", "epf", "uan"]):
                         chosen = page.query_selector(
                             ".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')"
                         )
-                    elif any(w in q_bot_lower for w in ["notice", "days", "joining"]):
+                    elif any(w in q_bot_lower for w in ["current ctc", "current salary", "present ctc", "current compensation"]):
+                        for pat in ["5.19", "5 - 6", "5-6", "5 to 6", "4 - 6", "4-6", "3 - 6", "3-6", "5 lac", "5 lpa", "5"]:
+                            chosen = next((r for r in radios if pat in r.inner_text().lower() and "50000" not in r.inner_text().lower()), None)
+                            if chosen:
+                                break
+                    elif any(w in q_bot_lower for w in ["expected ctc", "expected salary", "desired ctc", "expected compensation"]):
+                        for pat in ["8.5", "8 - 10", "8-10", "8 to 10", "7 - 10", "7-10", "6 - 10", "6-10", "8 lac", "8 lpa", "9", "8"]:
+                            chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
+                            if chosen:
+                                break
+                    elif any(w in q_bot_lower for w in ["qualification", "highest education", "degree"]):
+                        for pat in ["b.tech", "btech", "b.e", "bachelor", "graduate", "engineering"]:
+                            chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
+                            if chosen:
+                                break
+                    elif any(w in q_bot_lower for w in ["notice", "joining"]):
                         chosen = page.query_selector(
                             ".chatbot_Drawer .ssrc__label:has-text('30'), .chatbot_Drawer label:has-text('30'), "
                             ".chatbot_Drawer .ssrc__label:has-text('1 Month'), .chatbot_Drawer label:has-text('1 Month'), "
@@ -943,19 +964,23 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                     else:
                         skill_yrs = _resolve_skill_experience(q_bot_lower)
                         if skill_yrs == "2.5":
-                            for pat in ["2.5", "2-3", "2 to 3", "2+", "2"]:
+                            for pat in ["2.5", "2 - 3", "2-3", "2 to 3", "1 - 3", "1-3", "2+", "2 year", "3 year", "2", "3"]:
                                 chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
                                 if chosen:
                                     break
                         elif skill_yrs == "1.5":
-                            for pat in ["1.5", "1-2", "1 to 2", "1"]:
+                            for pat in ["1.5", "1 - 2", "1-2", "1 to 2", "1 - 3", "1-3", "1+", "1 year", "2 year", "1", "2"]:
                                 chosen = next((r for r in radios if pat in r.inner_text().lower()), None)
                                 if chosen:
                                     break
                     if not chosen:
                         chosen = page.query_selector(".chatbot_Drawer .ssrc__label:has-text('Yes'), .chatbot_Drawer label:has-text('Yes')")
                     if not chosen and radios:
-                        chosen = radios[0]
+                        # Avoid auto-selecting 'No experience' or 'Less than 50000' when better options exist
+                        chosen = next(
+                            (r for r in radios if not any(bad in r.inner_text().lower() for bad in ("no experience", "0 year", "less than 50000"))),
+                            radios[0],
+                        )
                     if chosen:
                         try:
                             chosen_text = chosen.inner_text().strip()

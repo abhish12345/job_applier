@@ -39,11 +39,11 @@ class RemoteRadarConfig:
         "RR_ASHBY_SLUGS",
         "sarvam,langchain,deepgram,pinecone,weaviate,openai,harvey,cohere,"
         "perplexity,modal,baseten,cursor,replit,linear,supabase,vapi,"
-        "cartesia,elevenlabs,livekit",
+        "cartesia,elevenlabs,livekit,ziina",
     )
     GREENHOUSE_SLUGS: list[str] = _list(
         "RR_GREENHOUSE_SLUGS",
-        "anthropic,scaleai,togetherai,assemblyai,careem",
+        "anthropic,scaleai,togetherai,assemblyai,careem,tamara",
     )
     LEVER_SLUGS: list[str] = _list("RR_LEVER_SLUGS", "meesho")
 

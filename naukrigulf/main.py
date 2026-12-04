@@ -42,6 +42,20 @@ def print_banner():
     """)
 
 
+def is_ng_job_relevant(job: dict) -> bool:
+    if not is_job_relevant(job, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
+        return False
+    title_low = (job.get("title") or "").lower()
+    if any(re.search(r"\b" + re.escape(t) + r"\b", title_low) for t in (
+        "svp", "evp", "avp", "professor", "adjunct", "faculty", "lecturer", "dean",
+    )):
+        return False
+    posted = (job.get("posted_date") or "").lower()
+    if Config.FRESHNESS_DAYS > 0 and "30+" in posted and Config.FRESHNESS_DAYS <= 30:
+        return False
+    return True
+
+
 def run_pipeline():
     print_banner()
     start_time = datetime.now()
@@ -76,7 +90,7 @@ def run_pipeline():
                 locations=Config.LOCATIONS,
                 pages_per_search=Config.PAGES_PER_SEARCH,
             )
-            eligible = [j for j in all_jobs if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)]
+            eligible = [j for j in all_jobs if is_ng_job_relevant(j)]
             new_saved = sum(1 for j in eligible if db.save_job(j))
             print(f"[Step 1] 💾 {new_saved} new relevant jobs saved ({len(all_jobs) - len(eligible)} filtered out)")
         else:
@@ -85,11 +99,11 @@ def run_pipeline():
             print(f"[Step 1] 📂 Loaded {len(all_jobs)} jobs")
 
         # ── STEP 2: Filter & Clean Collection ────────────────────
-        relevant = [j for j in all_jobs if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)]
+        relevant = [j for j in all_jobs if is_ng_job_relevant(j)]
         rejected_ids = [
             doc["job_id"]
             for doc in (db.jobs.find({}) if Config.SCRAPE_MODE else all_jobs)
-            if doc.get("job_id") and not is_job_relevant(doc, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)
+            if doc.get("job_id") and not is_ng_job_relevant(doc)
         ]
         cleaned = db.clean_irrelevant_jobs(rejected_ids)
         if cleaned:
@@ -122,6 +136,7 @@ def run_pipeline():
                     "notice_period": Config.NOTICE_PERIOD,
                     "qualification": Config.HIGHEST_QUALIFICATION,
                     "location": Config.CURRENT_LOCATION,
+                    "current_location": Config.CURRENT_LOCATION,
                     "offers_in_hand": Config.OFFERS_IN_HAND,
                 }
                 for i, job in enumerate(pending, 1):

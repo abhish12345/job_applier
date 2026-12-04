@@ -79,7 +79,7 @@ def scrape_naukrigulf_jobs(
 
                         const expMatch = cardText.match(/\\d+\\s*(?:-|to)\\s*\\d+\\s*years?/i);
                         const locMatch = cardText.match(/(?:Dubai|Abu Dhabi|Sharjah|United Arab Emirates|UAE|Remote)[^\\n]*/i);
-                        const dateMatch = cardText.match(/(?:Posted on\\s+\\d{1,2}\\s+[A-Za-z]{3}|Just now|Today|\\d+\\s*days?\\s*ago)/i);
+                        const dateMatch = cardText.match(/(?:Posted on\\s+\\d{1,2}\\s+[A-Za-z]{3}|Just now|Today|\\d+\\+?\\s*days?\\s*ago)/i);
 
                         out.push({
                             job_id:      mId[1],

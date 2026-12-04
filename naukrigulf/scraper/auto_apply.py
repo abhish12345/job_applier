@@ -163,9 +163,12 @@ def auto_apply_to_job(
             else:
                 break
 
-        # Verify confirmation
+        # Verify confirmation strictly (must see applied confirmation text, not just missing button)
         post_low = (page.locator("body").inner_text(timeout=3000) or "").lower()
-        if any(ok in post_low for ok in ("successfully applied", "application has been sent", "already applied", "you have applied")) or not page.query_selector("button:has-text('Easy Apply')"):
+        if any(ok in post_low for ok in (
+            "successfully applied", "application has been sent",
+            "already applied", "you have applied", "thank you for applying",
+        )):
             result["status"]  = "applied"
             result["message"] = "Applied via Naukrigulf Easy Apply"
         else:

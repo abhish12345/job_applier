@@ -75,9 +75,12 @@ def login_interactively():
             if any(k in url for k in ("myprofile", "mnjuser", "homepage", "dashboard")) and "login" not in url:
                 logged_in = True
                 break
-            profile_el = page.query_selector(
-                "a[href*='myprofile'], a[href*='logout'], .user-name, [class*='profile'], [class*='user-info']"
-            )
+            try:
+                profile_el = page.query_selector(
+                    "a[href*='myprofile'], a[href*='logout'], .user-name, [class*='profile'], [class*='user-info']"
+                )
+            except Exception:
+                profile_el = None
             if profile_el and "login" not in url:
                 logged_in = True
                 break

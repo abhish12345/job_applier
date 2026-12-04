@@ -23,6 +23,8 @@ naukri/session/*.json
 naukri/session/naukri_cookies.json
 !naukri/session/.gitkeep
 !naukri/session/*.py
+naukrigulf/session/*.json
+!naukrigulf/session/*.py
 
 # ─── Scraper Debug Dumps & Output ────────────────────────────
 wellfound/tools/debug_output/

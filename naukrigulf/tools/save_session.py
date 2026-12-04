@@ -56,8 +56,16 @@ def login_interactively():
         """)
         page = context.new_page()
 
-        print("\n[NaukriGulf] Opening login page...")
-        page.goto("https://www.naukrigulf.com/login", wait_until="domcontentloaded", timeout=45000)
+        print("\n[NaukriGulf] Opening Naukrigulf homepage...")
+        page.goto("https://www.naukrigulf.com/", wait_until="domcontentloaded", timeout=45000)
+        time.sleep(2)
+        try:
+            login_btn = page.query_selector("a:has-text('LOGIN'), button:has-text('LOGIN'), a:has-text('Login'), button:has-text('Login')")
+            if login_btn:
+                login_btn.click()
+                time.sleep(2)
+        except Exception:
+            pass
 
         print("\n👉 Please complete login in the browser window now...")
         logged_in = False

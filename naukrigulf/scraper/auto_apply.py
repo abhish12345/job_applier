@@ -18,6 +18,8 @@ def _check_nationality_ineligible(page_text: str) -> str | None:
     m = re.search(r"nationality\s*\n+\s*([^\n]+)", low)
     if m:
         nat = m.group(1).strip()
+        if "indian" in nat or "any nationality" in nat:
+            return None
         if any(k in nat for k in ("uae national", "emirati", "gcc national", "saudi national")):
             return f"Nationality restricted ({nat})"
     if any(k in low for k in ("emiratisation", "uae nationals only", "only for uae nationals", "emirati only")):

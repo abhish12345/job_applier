@@ -1,5 +1,11 @@
 # 🚀 Autonomous AI Job Application & Cold Email Suite
 
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Playwright](https://img.shields.io/badge/Playwright-Automation-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-000000)](https://ollama.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Persistence-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 An intelligent, multi-platform job application and recruitment outreach automation suite powered by **Local LLMs (Ollama)**, **Playwright**, and **MongoDB**. 
 
 It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, **Naukri.com**, **Naukrigulf (UAE/Dubai)**, and **Remote Radar** (Ashby, Greenhouse, Lever startup ATS boards + HN Hiring):

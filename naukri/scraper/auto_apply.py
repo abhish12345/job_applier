@@ -251,12 +251,12 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         return str(candidate.get("experience", candidate.get("exp", "2.5 years")))
 
     # 7. Compensation & CTC
-    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package"]):
-        if any(w in q_lower for w in ["lakh", "number", "in lpa"]):
+    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package", "ectc"]):
+        if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed"]):
             return "8.50"
         return candidate.get("expected_ctc", "8.50 LPA")
-    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary", "current package", "fixed ctc"]):
-        if any(w in q_lower for w in ["lakh", "number", "in lpa"]):
+    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary", "current package", "fixed ctc", "fixed & variable", "ctc"]):
+        if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed", "variable"]):
             return "5.19"
         return candidate.get("current_ctc", "5.19 LPA")
 
@@ -346,6 +346,10 @@ def generate_ai_screening_answer(
     if skill_yrs is not None:
         return skill_yrs
 
+    # Deterministic CTC / ECTC guard (avoid LLM confusing Current vs Expected CTC)
+    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package")):
+        return _word_based_screening_answer(clean_q, candidate, job)
+
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding
     if ollama_base and ollama_model:
         try:
@@ -384,7 +388,10 @@ def generate_ai_screening_answer(
                     "knowledge base", "not provided", "not mentioned", "not available",
                     "not specified", "no linkedin", "no alternate", "no github", "unknown"
                 ]
-                if answer and not any(neg in answer.lower() for neg in negative_phrases):
+                is_bare_no_on_tech = answer.lower().strip(". ") == "no" and not any(
+                    ex in clean_q.lower() for ex in ("ex-employee", "former employee", "previously", "bond", "work permit", "sponsorship", "backlog")
+                )
+                if answer and not is_bare_no_on_tech and not any(neg in answer.lower() for neg in negative_phrases):
                     return answer
         except Exception:
             # Model offline, timeout, or network error -> seamlessly fall back to word-based engine

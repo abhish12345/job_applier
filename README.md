@@ -2,16 +2,16 @@
 
 An intelligent, multi-platform job application and recruitment outreach automation suite powered by **Local LLMs (Ollama)**, **Playwright**, and **MongoDB**. 
 
-It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, **Naukri.com**, and **Global Remote Radar** (Himalayas, Remotive, Jobicy, RemoteOK, HN Hiring):
-1. **Scraping & Public Feed Ingestion**: Collects posts and job listings with anti-bot evasion across LinkedIn, Wellfound, and Naukri, plus zero-login public JSON APIs in Remote Radar (no accounts or API keys required).
-2. **Filtering**: Matches candidate keywords, prioritizes global remote/contract/freelance roles in Remote Radar, and enforces strict experience limits ($\le 3.0$ years) and posting freshness (e.g. last 7–15 days).
-3. **Native Auto-Apply**: Completes application modals on Wellfound and handles conversational chatbot questionnaires on Naukri.com with real-time AI pitches and auto-filled CTC/notice period answers (including per-skill experience rules and quota-exhaustion detection).
-4. **AI Screening Question Solver with Fallback**: Answers open-ended screening questions dynamically using Ollama AI, with built-in domain template fallbacks when AI is offline.
-5. **Email Extraction & CSV Export**: Discovers recruiter/founder email addresses hidden inside job descriptions and postings, and exports external ATS / remote contract leads to CSV.
+It automates the entire application lifecycle across **LinkedIn**, **Wellfound (AngelList)**, **Naukri.com**, **Naukrigulf (UAE/Dubai)**, and **Remote Radar** (Ashby, Greenhouse, Lever startup ATS boards + HN Hiring):
+1. **Scraping & Public ATS Ingestion**: Collects posts and job listings with anti-bot evasion across LinkedIn, Wellfound, Naukri, and Naukrigulf, plus zero-login public ATS JSON APIs in Remote Radar (20 Ashby, 6 Greenhouse, 1 Lever + HN Hiring).
+2. **Filtering & Clean Backlogs**: Matches candidate keywords, enforces strict experience limits ($\le 3.0$ years), posting freshness (7d Naukri / 30d Wellfound & Naukrigulf), and cleans ineligible/over-experience jobs from MongoDB automatically.
+3. **Native Auto-Apply**: Completes application modals on Wellfound, Easy Apply on Naukrigulf, and conversational chatbot questionnaires on Naukri.com with real-time AI pitches, deterministic CTC/skill-experience rules, and quota-exhaustion detection.
+4. **AI Screening Question Solver & Audit Log**: Answers open-ended screening questions dynamically using Ollama AI (`screening_qa.json` + domain fallbacks) and logs every Q&A pair to `logs/screening_qa_log.json`.
+5. **Email Extraction & CSV Export**: Discovers recruiter/founder email addresses hidden inside job descriptions and postings, and exports external ATS / eligible startup leads to CSV.
 6. **DNS & MX Verification**: Validates recipient mail servers in real time to prevent bounces.
-7. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized outreach emails and automated follow-ups via Ollama (`gemma3:27b`, `gpt-oss:20b`).
+7. **Local AI Email Generation**: Crafts spam-free (Score: 0), personalized outreach emails and automated follow-ups via Ollama (`qwen2.5:14b`, `gemma3:27b`).
 8. **SMTP Dispatch**: Sends personalized emails with attached PDF resumes and human-like delays.
-9. **Deduplication, Cooldown & Dashboard**: MongoDB tracks all past applications, external ATS links, and sent emails across all 4 engines, with a unified CLI pipeline dashboard.
+9. **Deduplication, Cooldown & Dashboard**: MongoDB tracks all past applications, external ATS links, and sent emails across all engines, with a unified CLI pipeline dashboard.
 
 ---
 
@@ -26,10 +26,9 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
                  ┌──────────────────────────┬──────────────────────────┬──────────────────────────┐
                  │                          │                          │                          │
                  ▼                          ▼                          ▼                          ▼
-      [ LinkedIn Pipeline ]      [ Wellfound Pipeline ]       [ Naukri Pipeline ]     [ Remote Radar Pipeline ]
-     Scrapes recruiter posts    Extracts Apollo GraphQL      Scrapes search results   Queries 5 zero-login JSON
-     via Playwright session     from Next.js (__NEXT_DATA__) with freshness & exp     APIs (Himalayas, Remotive,
-                 │                          │                filters                  Jobicy, RemoteOK, HN)
+      [ LinkedIn Pipeline ]      [ Wellfound Pipeline ]    [ Naukri & Naukrigulf ]     [ Remote Radar Pipeline ]
+     Scrapes recruiter posts    Extracts Apollo GraphQL   Scrapes India + UAE/Dubai   Queries 27 zero-login ATS
+     via Playwright session     from Next.js (__NEXT_DATA__) with freshness & exp     boards (Ashby/GH/Lever) + HN
                  └──────────────────────────┴──────────────────────────┴──────────────────────────┘
                                                   │
                                                   ▼
@@ -157,13 +156,30 @@ It automates the entire application lifecycle across **LinkedIn**, **Wellfound (
 │   └── follow_up.py            # Polite Day-4 to Day-14 follow-up outreach automator
 │
 ├── remote_radar/               # Worldwide Remote, Contract & Freelance API Radar
-│   ├── main.py                 # API orchestrator + CSV exporter + AI cold email outreach
+│   ├── main.py                 # Direct ATS + HN orchestrator + AI cold email outreach
 │   ├── config.py               # Source & filter settings (RR_*)
 │   ├── database/
 │   │   └── mongo_handler.py    # Dedicated MongoDB collections (rr_*)
 │   └── scraper/
-│       └── feed_fetcher.py     # Himalayas, Remotive, Jobicy, RemoteOK & HN Hiring APIs
+│       └── feed_fetcher.py     # Ashby, Greenhouse, Lever & HN Hiring public APIs
 │
+├── naukrigulf/                 # UAE / Dubai Naukrigulf Pipeline
+│   ├── main.py                 # Scrape → Filter → Easy Apply + AI Email → Send
+│   ├── config.py               # Naukrigulf settings (NG_*)
+│   ├── database/
+│   │   └── mongo_handler.py    # Dedicated MongoDB collections (ng_*)
+│   ├── scraper/
+│   │   ├── job_scraper.py      # Authenticated Chrome search scraper
+│   │   └── auto_apply.py       # Easy Apply + Emiratisation/nationality guard
+│   ├── session/
+│   │   └── session_manager.py  # Naukrigulf cookie loader
+│   └── tools/
+│       └── save_session.py     # Interactive Naukrigulf login & cookie saver
+│
+├── utils/
+│   └── qa_logger.py            # Shared Q&A audit logger (logs/screening_qa_log.json)
+│
+├── screening_qa.example.json   # Copy to screening_qa.json and customize your Q&A rules
 └── assets/                     # Resumes and documents
     └── README.txt              # Place your PDF resume here (e.g., resume.pdf)
 ```
@@ -217,27 +233,29 @@ playwright install chromium
 Copy the example file and update it with your credentials:
 
 ```bash
-copy .env.example .env     # On Windows
-cp .env.example .env       # On Linux/macOS
+copy .env.example .env                      # Windows
+copy screening_qa.example.json screening_qa.json
+cp .env.example .env                        # Linux/macOS
+cp screening_qa.example.json screening_qa.json
 ```
 
 Key settings in `.env`:
 
 ```env
 # ─── YOUR PROFILE & SCREENING DETAILS ─────────────────────
-YOUR_NAME=Abhishek Kumar
+YOUR_NAME=Your Name
 YOUR_ROLE=AI/ML Engineer
 YOUR_SKILLS=Python, Machine Learning, Deep Learning, NLP, Generative AI, LLMs, RAG, PyTorch
 YOUR_EXPERIENCE=2.5+ years
 MAX_TARGET_EXPERIENCE=3
 
 # ─── COMPENSATION & AVAILABILITY (Screening Questions) ────
-CURRENT_CTC=5.19 LPA
+CURRENT_CTC=5.00 LPA
 EXPECTED_CTC=8.50 LPA
 NOTICE_PERIOD=30 days
-HIGHEST_QUALIFICATION=B.Tech in Electronics & Communication
-CURRENT_LOCATION=Uttar Pradesh, India
-OFFERS_IN_HAND=1
+HIGHEST_QUALIFICATION=B.Tech in Computer Science / Electronics
+CURRENT_LOCATION=Your City, India
+OFFERS_IN_HAND=0
 RELEVANT_EXPERIENCE=2 years
 
 YOUR_MOBILE=+91-XXXXXXXXXX
@@ -277,10 +295,10 @@ NAUKRI_AUTO_APPLY=true          # Native 1-click apply + screening chatbot solve
 NAUKRI_HEADLESS=false           # Visible browser (Safe from Akamai WAF 403 block)
 NAUKRI_MAX_APPLIES_PER_DAY=100  # Daily application cap
 
-# ─── GLOBAL REMOTE / CONTRACT / FREELANCE RADAR ────────────
-RR_SOURCES=himalayas,remotive,jobicy,remoteok,hn_hiring
-RR_SCRAPE_MODE=true             # true = fetch public APIs + email, false = DB backlog
-RR_CONTRACT_FIRST=true          # Prioritize contract/freelance/consulting roles
+# ─── GLOBAL REMOTE RADAR (100% Automated Cold Email) ───────
+RR_SOURCES=ashby,greenhouse,lever,hn_hiring
+RR_SCRAPE_MODE=true             # true = fetch ATS/HN APIs + email, false = DB backlog
+RR_FRESHNESS_DAYS=30            # Filter jobs posted within last 30 days
 RR_MAX_TARGET_EXPERIENCE=3      # Maximum experience threshold in years
 ```
 
@@ -319,8 +337,15 @@ python naukri\tools\save_session.py
 ```
 A visible browser window opens at the Naukri login page. Enter your credentials or mobile OTP. Once your dashboard loads, cookies are automatically saved to `naukri/session/naukri_cookies.json`.
 
+### Naukrigulf Session Setup (UAE / Dubai)
+Run the dedicated session saver tool:
+```bash
+python naukrigulf\tools\save_session.py
+```
+A visible Chrome window opens at Naukrigulf. Click **LOGIN**, sign in with your account, and cookies are automatically saved to `naukrigulf/session/naukrigulf_cookies.json`.
+
 ### Remote Radar Setup (No Account Required)
-No accounts, logins, cookies, or API keys are needed for **Remote Radar**. It queries 5 free public JSON APIs directly (**Himalayas**, **Remotive**, **Jobicy**, **RemoteOK**, and **Hacker News Who is Hiring**), and only uses your existing `.env` SMTP and Ollama configuration when sending personalized outreach emails.
+No accounts, logins, cookies, or API keys are needed for **Remote Radar**. It queries public **Ashby**, **Greenhouse**, and **Lever** startup ATS JSON APIs plus **Hacker News Who is Hiring**, and only uses your existing `.env` SMTP and Ollama configuration when sending personalized outreach emails.
 
 ---
 
@@ -350,13 +375,20 @@ python naukri\main.py
 - **Scrape & Auto-Apply (`NAUKRI_SCRAPE_MODE=true`)**: Scrapes matching jobs worldwide across target keywords with the 7-day freshness filter and experience threshold, uses multi-tier already-applied detection, auto-solves screening chatbots (with per-skill `2.5y`/`1.5y` experience rules), applies natively with your uploaded resume, halts cleanly on `"your daily quota is expired"` / form-fill limits, and extracts recruiter emails.
 - **Backlog Apply (`NAUKRI_SCRAPE_MODE=false`)**: Applies directly to saved jobs stored in MongoDB.
 
+### Running the Naukrigulf Pipeline (UAE / Dubai)
+
+```bash
+python naukrigulf\main.py
+```
+- Scrapes UAE & Dubai AI/ML/Python roles (`?sort=date`), filters out `> 3` yr, `SVP`/`Professor`/`30+ days ago`, and Emiratisation/UAE-national-only listings, submits **Easy Apply**, logs Q&A to `logs/screening_qa_log.json`, and emails any recruiter addresses found.
+
 ### Running Global Remote Radar
 
 ```bash
 python remote_radar\main.py
 ```
-- **Public API Fetch & Outreach (`RR_SCRAPE_MODE=true`)**: Queries Himalayas, Remotive, Jobicy, RemoteOK, and HN Hiring (no login or API key required), filters by title relevance and `RR_MAX_TARGET_EXPERIENCE`, prioritizes remote/contract/freelance roles (`RR_CONTRACT_FIRST=true`), exports leads to `exports/remote_contract_jobs.csv`, verifies MX records, and sends tailored Ollama cold emails via SMTP.
-- **Backlog Mode (`RR_SCRAPE_MODE=false`)**: Skips public API fetching and processes un-contacted Remote Radar leads already stored in MongoDB (`rr_scraped_jobs`).
+- **Direct Startup ATS & HN Cold Email (`RR_SCRAPE_MODE=true`)**: Queries verified Ashby, Greenhouse, and Lever startup boards plus HN Hiring (no login or API key required), filters for Worldwide Remote, All-India relocation, or Visa-Sponsored roles (`<= 3` yrs, `<= 30` days), verifies MX records, and sends tailored Ollama cold emails via SMTP.
+- **Backlog Mode (`RR_SCRAPE_MODE=false`)**: Skips API fetching and processes un-contacted Remote Radar leads already stored in MongoDB (`rr_scraped_jobs`).
 
 ### Shared Tools (Dashboard, ATS Export & Follow-Ups)
 

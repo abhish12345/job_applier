@@ -72,7 +72,7 @@ class RemoteRadarConfig:
     YOUR_SKILLS           = os.getenv("YOUR_SKILLS", "Python, Machine Learning, Deep Learning, Computer Vision, LLMs, RAG, PyTorch, FastAPI")
     YOUR_EXPERIENCE       = os.getenv("YOUR_EXPERIENCE", "2.5+ years")
     RELEVANT_EXPERIENCE   = os.getenv("RELEVANT_EXPERIENCE", "2 years")
-    YOUR_MOBILE           = os.getenv("YOUR_MOBILE", "9431853882")
+    YOUR_MOBILE           = os.getenv("YOUR_MOBILE", "")
     YOUR_LINKEDIN         = os.getenv("YOUR_LINKEDIN", "")
     YOUR_GITHUB           = os.getenv("YOUR_GITHUB", "")
     YOUR_PORTFOLIO        = os.getenv("YOUR_PORTFOLIO", "")
@@ -80,7 +80,7 @@ class RemoteRadarConfig:
     CURRENT_CTC           = os.getenv("CURRENT_CTC", "5.19 LPA")
     EXPECTED_CTC          = os.getenv("EXPECTED_CTC", "8.50 LPA")
     NOTICE_PERIOD         = os.getenv("NOTICE_PERIOD", "30 days")
-    RESUME_PATH           = os.getenv("RESUME_PATH", "assets/Abhishek_Kumar.pdf")
+    RESUME_PATH           = os.getenv("RESUME_PATH", "assets/resume.pdf")
 
     # ── Ollama & Email ───────────────────────────────────────────
     OLLAMA_BASE_URL     = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")

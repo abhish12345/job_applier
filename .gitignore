@@ -4,6 +4,7 @@
 !.env.example
 *.env
 *.local.json
+screening_qa.json
 
 # ─── LinkedIn Session & Sensitive Auth ──────────────────────
 /session/*.json

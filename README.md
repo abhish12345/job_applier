@@ -288,7 +288,7 @@ RR_MAX_TARGET_EXPERIENCE=3      # Maximum experience threshold in years
 
 Place your resume PDF in the `assets/` directory:
 ```
-assets/Abhishek_Kumar.pdf
+assets/your_resume.pdf
 ```
 Ensure `RESUME_PATH` in `.env` points to this file.
 
@@ -408,9 +408,9 @@ python tools\follow_up.py            # Automated 1st & 2nd follow-up emails (dry
 | `CURRENT_LOCATION` | Present candidate state/country | `Uttar Pradesh, India` |
 | `OFFERS_IN_HAND` | Competing offers count | `1` |
 | `RELEVANT_EXPERIENCE` | Relevant domain experience | `2 years` |
-| `YOUR_ALTERNATE_EMAIL` | Alternate contact email for screening forms | `abhirajaryan1015@gmail.com` |
-| `YOUR_ALTERNATE_MOBILE` | Alternate phone number for screening forms | `8986136031` |
-| `YOUR_PORTFOLIO` | Portfolio / personal site URL | `https://abhi-portfolio-green.vercel.app/` |
+| `YOUR_ALTERNATE_EMAIL` | Alternate contact email for screening forms | `alternate@example.com` |
+| `YOUR_ALTERNATE_MOBILE` | Alternate phone number for screening forms | `9999999999` |
+| `YOUR_PORTFOLIO` | Portfolio / personal site URL | `https://your-portfolio.example.com/` |
 | **General Safety & Cooldown** | | |
 | `EMAIL_COOLDOWN_DAYS` | Cooldown period before re-emailing the same address | `15` |
 | `APPLY_COOLDOWN_DAYS` | Cooldown period before re-applying to the same job/company | `30` |

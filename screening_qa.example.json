@@ -4,15 +4,15 @@
     "name": "Abhishek Kumar",
     "first_name": "Abhishek",
     "last_name": "Kumar",
-    "email": "abhishekkumarnwd71@gmail.com",
-    "alternate_email": "abhirajaryan1015@gmail.com",
-    "mobile": "+91-9431853882",
-    "phone": "+91-9431853882",
-    "alternate_mobile": "8986136031",
-    "alternate_phone": "8986136031",
-    "linkedin": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/",
+    "email": "candidate@example.com",
+    "alternate_email": "alternate@example.com",
+    "mobile": "+91-0000000000",
+    "phone": "+91-0000000000",
+    "alternate_mobile": "9999999999",
+    "alternate_phone": "9999999999",
+    "linkedin": "https://www.linkedin.com/in/your-profile/",
     "github": "https://github.com/abhish12345",
-    "portfolio": "https://abhi-portfolio-green.vercel.app/",
+    "portfolio": "https://your-portfolio.example.com/",
     "role": "AI/ML Engineer",
     "total_experience": "2.5+ years",
     "relevant_experience": "2 years",
@@ -106,7 +106,7 @@
         "other mail",
         "backup email"
       ],
-      "answer": "abhirajaryan1015@gmail.com"
+      "answer": "alternate@example.com"
     },
     {
       "category": "Email Address",
@@ -116,7 +116,7 @@
         "e-mail",
         "mail address"
       ],
-      "answer": "abhishekkumarnwd71@gmail.com"
+      "answer": "candidate@example.com"
     },
     {
       "category": "Alternate Mobile & Phone Number",
@@ -140,8 +140,8 @@
         "emergency mobile",
         "emergency phone"
       ],
-      "numeric_answer": "8986136031",
-      "answer": "8986136031"
+      "numeric_answer": "9999999999",
+      "answer": "9999999999"
     },
     {
       "category": "Phone & Mobile Number",
@@ -153,8 +153,8 @@
         "mobile number",
         "whatsapp number"
       ],
-      "numeric_answer": "9431853882",
-      "answer": "+91-9431853882"
+      "numeric_answer": "0000000000",
+      "answer": "+91-0000000000"
     },
     {
       "category": "LinkedIn URL",
@@ -167,7 +167,7 @@
         "profile link",
         "profile url"
       ],
-      "answer": "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/"
+      "answer": "https://www.linkedin.com/in/your-profile/"
     },
     {
       "category": "GitHub URL",
@@ -196,7 +196,7 @@
         "personal website",
         "personal portfolio"
       ],
-      "answer": "https://abhi-portfolio-green.vercel.app/"
+      "answer": "https://your-portfolio.example.com/"
     },
     {
       "category": "Company History & Previous Interviews",

@@ -69,11 +69,11 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
         # Build clean knowledge base context for Gemma 3 reasoning
         kb_lines = [
             f"Candidate: {profile.get('name', 'Abhishek Kumar')} (First: {profile.get('first_name', 'Abhishek')}, Last: {profile.get('last_name', 'Kumar')})",
-            f"Primary Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Primary Mobile: {profile.get('mobile', '+91-9431853882')}",
-            f"Alternate Email: {profile.get('alternate_email', 'abhirajaryan1015@gmail.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '8986136031')}",
-            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/')}",
+            f"Primary Email: {profile.get('email', 'candidate@example.com')} | Primary Mobile: {profile.get('mobile', '+91-0000000000')}",
+            f"Alternate Email: {profile.get('alternate_email', 'alternate@example.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '9999999999')}",
+            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/your-profile/')}",
             f"GitHub Profile URL: {profile.get('github', 'https://github.com/abhish12345')}",
-            f"Portfolio Website URL: {profile.get('portfolio', 'https://abhi-portfolio-green.vercel.app/')}",
+            f"Portfolio Website URL: {profile.get('portfolio', 'https://your-portfolio.example.com/')}",
             f"Role: {profile.get('role', 'AI/ML Engineer')}",
             f"Total Experience: {profile.get('total_experience', '2.5+ years')} (Relevant in AI/ML: {profile.get('relevant_experience', '2 years')})",
             f"Current CTC: {profile.get('current_ctc', '5.19 LPA')} | Expected CTC: {profile.get('expected_ctc', '8.50 LPA')} (Negotiable: Yes)",
@@ -176,22 +176,22 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         "alternate email", "alternative email", "secondary email", "alternate mail", "alternative mail",
         "second email", "secondary mail", "other email", "other mail", "backup email"
     ]):
-        return candidate.get("alternate_email", "abhirajaryan1015@gmail.com")
+        return candidate.get("alternate_email", "alternate@example.com")
 
     if any(k in q_lower for k in [
         "alternate mobile", "alternate phone", "alternate contact", "alternative mobile", "alternative phone",
         "secondary mobile", "secondary phone", "secondary contact", "second mobile", "second phone", "second contact",
         "other mobile", "other phone", "other contact", "emergency contact", "emergency mobile", "emergency phone"
     ]):
-        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "8986136031"))
+        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "9999999999"))
         return re.sub(r"\D", "", alt_mob)[-10:]
 
     if any(k in q_lower for k in ["linkedin"]):
-        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+        return candidate.get("linkedin", "https://www.linkedin.com/in/your-profile/")
     if any(k in q_lower for k in ["github", "git repo"]):
         return candidate.get("github", "https://github.com/abhish12345")
     if any(k in q_lower for k in ["portfolio", "website", "personal link", "personal site"]):
-        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+        return candidate.get("portfolio", "https://your-portfolio.example.com/")
 
     if any(k in q_lower for k in ["first name", "given name"]):
         return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
@@ -201,9 +201,9 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if any(k in q_lower for k in ["full name", "your name", "candidate name", "what is your name"]):
         return candidate.get("name", "Abhishek Kumar")
     if any(k in q_lower for k in ["email", "e-mail", "mail address"]):
-        return candidate.get("email", "abhishekkumarnwd71@gmail.com")
+        return candidate.get("email", "candidate@example.com")
     if any(k in q_lower for k in ["phone", "mobile", "contact number", "whatsapp number"]):
-        mob = candidate.get("mobile", candidate.get("phone", "+91-9431853882"))
+        mob = candidate.get("mobile", candidate.get("phone", "+91-0000000000"))
         if any(w in q_lower for w in ["digit", "10", "number"]):
             return re.sub(r"\D", "", mob)[-10:]
         return mob
@@ -492,20 +492,20 @@ def _solve_naukri_screening_form(page: Page, candidate: dict) -> list[str]:
                 setVal(inp, c.name || 'Abhishek Kumar');
                 logs.push(`Filled Full Name: ${c.name || 'Abhishek Kumar'}`);
             } else if (/email|e-mail|mail/i.test(ctx)) {
-                setVal(inp, c.email || 'abhishekkumarnwd71@gmail.com');
-                logs.push(`Filled Email: ${c.email || 'abhishekkumarnwd71@gmail.com'}`);
+                setVal(inp, c.email || 'candidate@example.com');
+                logs.push(`Filled Email: ${c.email || 'candidate@example.com'}`);
             } else if (/phone|mobile|tel|contact/i.test(ctx)) {
-                const mob = /digit|number|10/i.test(ctx) ? (c.mobile || '9431853882').replace(/\D/g, '').slice(-10) : (c.mobile || '+91-9431853882');
+                const mob = /digit|number|10/i.test(ctx) ? (c.mobile || '0000000000').replace(/\D/g, '').slice(-10) : (c.mobile || '+91-0000000000');
                 setVal(inp, mob);
                 logs.push(`Filled Phone: ${mob}`);
             } else if (/linkedin/i.test(ctx)) {
-                setVal(inp, c.linkedin || 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/');
+                setVal(inp, c.linkedin || 'https://www.linkedin.com/in/your-profile/');
                 logs.push(`Filled LinkedIn: ${c.linkedin}`);
             } else if (/github|git/i.test(ctx)) {
                 setVal(inp, c.github || 'https://github.com/abhish12345');
                 logs.push(`Filled GitHub: ${c.github}`);
             } else if (/portfolio|website|link|url/i.test(ctx)) {
-                setVal(inp, c.portfolio || 'https://abhi-portfolio-green.vercel.app/');
+                setVal(inp, c.portfolio || 'https://your-portfolio.example.com/');
                 logs.push(`Filled Portfolio: ${c.portfolio}`);
             } else if (/current.*(ctc|salary|package|comp)|present.*(ctc|salary)/i.test(ctx)) {
                 const val = /in.*lakh|lpa/i.test(ctx) ? '5.19' : (c.current_ctc || '5.19 LPA');

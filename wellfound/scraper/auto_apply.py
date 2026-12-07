@@ -76,11 +76,11 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
         # Build clean knowledge base context for Gemma 3 reasoning
         kb_lines = [
             f"Candidate: {profile.get('name', 'Abhishek Kumar')} (First: {profile.get('first_name', 'Abhishek')}, Last: {profile.get('last_name', 'Kumar')})",
-            f"Primary Email: {profile.get('email', 'abhishekkumarnwd71@gmail.com')} | Primary Mobile: {profile.get('mobile', '+91-9431853882')}",
-            f"Alternate Email: {profile.get('alternate_email', 'abhirajaryan1015@gmail.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '8986136031')}",
-            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/abhishek-kumar-a26b3522a/')}",
+            f"Primary Email: {profile.get('email', 'candidate@example.com')} | Primary Mobile: {profile.get('mobile', '+91-0000000000')}",
+            f"Alternate Email: {profile.get('alternate_email', 'alternate@example.com')} | Alternate Mobile / Phone: {profile.get('alternate_mobile', '9999999999')}",
+            f"LinkedIn Profile URL: {profile.get('linkedin', 'https://www.linkedin.com/in/your-profile/')}",
             f"GitHub Profile URL: {profile.get('github', 'https://github.com/abhish12345')}",
-            f"Portfolio Website URL: {profile.get('portfolio', 'https://abhi-portfolio-green.vercel.app/')}",
+            f"Portfolio Website URL: {profile.get('portfolio', 'https://your-portfolio.example.com/')}",
             f"Role: {profile.get('role', 'AI/ML Engineer')}",
             f"Total Experience: {profile.get('total_experience', '2.5+ years')} (Relevant in AI/ML: {profile.get('relevant_experience', '2 years')})",
             f"Current CTC: {profile.get('current_ctc', '5.19 LPA')} | Expected CTC: {profile.get('expected_ctc', '8.50 LPA')} (Negotiable: Yes)",
@@ -165,22 +165,22 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         "alternate email", "alternative email", "secondary email", "alternate mail", "alternative mail",
         "second email", "secondary mail", "other email", "other mail", "backup email"
     ]):
-        return candidate.get("alternate_email", "abhirajaryan1015@gmail.com")
+        return candidate.get("alternate_email", "alternate@example.com")
 
     if any(k in q_lower for k in [
         "alternate mobile", "alternate phone", "alternate contact", "alternative mobile", "alternative phone",
         "secondary mobile", "secondary phone", "secondary contact", "second mobile", "second phone", "second contact",
         "other mobile", "other phone", "other contact", "emergency contact", "emergency mobile", "emergency phone"
     ]):
-        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "8986136031"))
+        alt_mob = candidate.get("alternate_mobile", candidate.get("alternate_phone", "9999999999"))
         return re.sub(r"\D", "", alt_mob)[-10:]
 
     if any(k in q_lower for k in ["linkedin"]):
-        return candidate.get("linkedin", "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/")
+        return candidate.get("linkedin", "https://www.linkedin.com/in/your-profile/")
     if any(k in q_lower for k in ["github", "git repo"]):
         return candidate.get("github", "https://github.com/abhish12345")
     if any(k in q_lower for k in ["portfolio", "website", "personal link", "personal site"]):
-        return candidate.get("portfolio", "https://abhi-portfolio-green.vercel.app/")
+        return candidate.get("portfolio", "https://your-portfolio.example.com/")
 
     if any(k in q_lower for k in ["first name", "given name"]):
         return candidate.get("first_name", candidate.get("name", "Abhishek Kumar").split()[0])
@@ -190,9 +190,9 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if any(k in q_lower for k in ["full name", "your name", "candidate name", "what is your name"]):
         return candidate.get("name", "Abhishek Kumar")
     if any(k in q_lower for k in ["email", "e-mail", "mail address"]):
-        return candidate.get("email", "abhishekkumarnwd71@gmail.com")
+        return candidate.get("email", "candidate@example.com")
     if any(k in q_lower for k in ["phone", "mobile", "contact number", "whatsapp number"]):
-        mob = str(candidate.get("mobile", candidate.get("phone", "+919431853882")))
+        mob = str(candidate.get("mobile", candidate.get("phone", "+910000000000")))
         digits = re.sub(r"\D", "", mob)
         local_10 = digits[-10:] if len(digits) >= 10 else digits
         if any(w in q_lower for w in ["digit", "10", "without country", "no country"]):
@@ -721,10 +721,10 @@ def _handle_screening_questions(modal, candidate: dict) -> list[str]:
                 setVal(inp, c.name || 'Abhishek Kumar');
                 logs.push(`Filled full name: ${c.name || 'Abhishek Kumar'}`);
             } else if (/email|e-mail|mail/i.test(ctx)) {
-                setVal(inp, c.email || 'abhishekkumarnwd71@gmail.com');
-                logs.push(`Filled email: ${c.email || 'abhishekkumarnwd71@gmail.com'}`);
+                setVal(inp, c.email || 'candidate@example.com');
+                logs.push(`Filled email: ${c.email || 'candidate@example.com'}`);
             } else if (/phone|mobile|tel|contact/i.test(ctx)) {
-                const digits = (c.mobile || '9431853882').replace(/\\D/g, '');
+                const digits = (c.mobile || '0000000000').replace(/\\D/g, '');
                 const local10 = digits.length >= 10 ? digits.slice(-10) : digits;
                 const e164 = local10 ? `+91${local10}` : (c.mobile || '').replace(/[\\s-]+/g, '');
                 const wrap = inp.closest('[class*="field"], [class*="Field"], fieldset') || inp.parentElement?.parentElement || inp.parentElement;
@@ -1020,6 +1020,9 @@ def auto_apply_to_job(
     offers_in_hand: str = "1",
     relevant_experience: str = "2 years",
     max_post_age_days: int = 30,
+    your_email: str = "",
+    your_alternate_email: str = "",
+    your_alternate_mobile: str = "",
 ) -> dict:
     """
     Navigate to job page, click Apply, handle screening questions, fill intro note, submit.
@@ -1244,18 +1247,18 @@ def auto_apply_to_job(
             "name":                  your_name,
             "first_name":            your_name.split()[0] if your_name else "Abhishek",
             "last_name":             your_name.split()[-1] if len(your_name.split()) > 1 else "Kumar",
-            "email":                 "abhishekkumarnwd71@gmail.com",
-            "alternate_email":       "abhirajaryan1015@gmail.com",
-            "mobile":                your_mobile or "+91-9431853882",
-            "phone":                 your_mobile or "+91-9431853882",
-            "alternate_mobile":      "8986136031",
-            "alternate_phone":       "8986136031",
+            "email":                 your_email or "",
+            "alternate_email":       your_alternate_email or "",
+            "mobile":                your_mobile or "",
+            "phone":                 your_mobile or "",
+            "alternate_mobile":      your_alternate_mobile or "",
+            "alternate_phone":       your_alternate_mobile or "",
             "role":                  your_role,
             "skills":                your_skills,
             "exp":                   your_exp,
-            "linkedin":              your_linkedin or "https://www.linkedin.com/in/abhishek-kumar-a26b3522a/",
+            "linkedin":              your_linkedin or "https://www.linkedin.com/in/your-profile/",
             "github":                your_github or "https://github.com/abhish12345",
-            "portfolio":             your_portfolio or "https://abhi-portfolio-green.vercel.app/",
+            "portfolio":             your_portfolio or "https://your-portfolio.example.com/",
             "current_ctc":           current_ctc or "5.19 LPA",
             "expected_ctc":          expected_ctc or "8.50 LPA",
             "notice_period":         notice_period or "30 days",

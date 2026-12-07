@@ -150,6 +150,16 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
     if skill_yrs is not None:
         return skill_yrs
 
+    # 0b. Deterministic Compensation & CTC (before generic keyword rules like 'variable')
+    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package", "ectc"]):
+        if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed"]):
+            return "8.50"
+        return candidate.get("expected_ctc", "8.50 LPA")
+    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary", "current package", "fixed ctc", "fixed & variable", "ctc"]):
+        if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed", "variable"]):
+            return "5.19"
+        return candidate.get("current_ctc", "5.19 LPA")
+
     rules, _, _ = _load_screening_knowledge_base()
     needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in lakh", "lakh", "in year", "in days", "how many", "how much", "years", "yrs"])
 

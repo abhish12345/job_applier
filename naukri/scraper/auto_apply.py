@@ -122,7 +122,8 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
         "how many", "how much", "years", "yrs", "in year", "number of year", "duration",
     ])
     is_yes_no_prompt = bool(re.match(r"^(?:do|have|are|did|can|is|were|will|would)\s+you\b|^(?:which|what)\b", q_lower.strip()))
-    if is_yes_no_prompt and not asks_years:
+    is_open_ended = any(p in q_lower for p in ("explain ", "describe ", "tell us", "project you", "briefly"))
+    if (is_yes_no_prompt or is_open_ended) and not asks_years:
         return None
     asks_duration = asks_years or any(w in q_lower for w in [
         "experience in", "experience with", "exp in", "exp with",
@@ -151,14 +152,18 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         return skill_yrs
 
     # 0b. Deterministic Compensation & CTC (before generic keyword rules like 'variable')
-    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package", "ectc"]):
+    if any(k in q_lower for k in ["expected ctc", "desired ctc", "expected salary", "desired salary", "expected package", "expected compensation", "desired compensation", "ectc"]):
         if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed"]):
             return "8.50"
         return candidate.get("expected_ctc", "8.50 LPA")
-    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary", "current package", "fixed ctc", "fixed & variable", "ctc"]):
+    if any(k in q_lower for k in ["current ctc", "present ctc", "current salary", "present salary", "current package", "current compensation", "present compensation", "fixed ctc", "fixed & variable", "ctc"]):
         if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed", "variable"]):
             return "5.19"
         return candidate.get("current_ctc", "5.19 LPA")
+    if any(k in q_lower for k in ["last working day", "lwd"]):
+        return candidate.get("notice_period", "30 days")
+    if "middle name" in q_lower:
+        return "NA"
 
     rules, _, _ = _load_screening_knowledge_base()
     needs_number = any(w in q_lower for w in ["number", "digit", "in lpa", "in lakh", "lakh", "in year", "in days", "how many", "how much", "years", "yrs"])
@@ -357,7 +362,7 @@ def generate_ai_screening_answer(
         return skill_yrs
 
     # Deterministic CTC / ECTC guard (avoid LLM confusing Current vs Expected CTC)
-    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package")):
+    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package", "last working day", "lwd", "middle name")):
         return _word_based_screening_answer(clean_q, candidate, job)
 
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding

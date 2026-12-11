@@ -101,12 +101,13 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
 CORE_2_5_SKILL_PHRASES = [
     "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
     "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
-    "llm", "rag", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
-    "tensorflow", "scikit-learn", "data science", "neural network", "agentic",
-    "python", "fastapi", "flask", "django", "cloud", "deployment", "aws", "azure",
-    "gcp", "docker", "kubernetes", "mlops", "ci/cd", "databricks", "pyspark", "sql", "mongodb",
+    "llm", "rag", "retrieval augmented generation", "langchain", "llamaindex", "transformers",
+    "huggingface", "pytorch", "tensorflow", "scikit-learn", "data science", "neural network",
+    "agentic", "model context protocol", "python", "fastapi", "fast api", "flask", "django",
+    "cloud", "deployment", "aws", "azure", "gcp", "docker", "kubernetes", "mlops", "ci/cd",
+    "databricks", "pyspark", "sql", "mongodb",
 ]
-CORE_2_5_SHORT_TOKENS = ["ai", "ml", "cv", "dl", "nlp", "ocr"]
+CORE_2_5_SHORT_TOKENS = ["ai", "ml", "cv", "dl", "nlp", "ocr", "mcp"]
 
 
 def _resolve_skill_experience(q_lower: str) -> str | None:
@@ -116,13 +117,15 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
     - Any other skill (e.g. C++, Java, Go, etc.) -> '1.5'
     Returns None if the question is not asking for experience years/duration.
     """
-    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer"]):
+    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer", "days", "join", "lwd", "working day"]):
         return None
     asks_years = any(w in q_lower for w in [
         "how many", "how much", "years", "yrs", "in year", "number of year", "duration",
     ])
     is_yes_no_prompt = bool(re.match(r"^(?:do|have|are|did|can|is|were|will|would)\s+you\b|^(?:which|what)\b", q_lower.strip()))
-    is_open_ended = any(p in q_lower for p in ("explain ", "describe ", "tell us", "project you", "briefly"))
+    is_open_ended = any(p in q_lower for p in ("explain ", "describe ", "tell us", "project you", "briefly")) or bool(
+        re.search(r"\b(?:which|what)\s+(?:areas|technologies|skills|tools|models|frameworks|languages)\b", q_lower)
+    )
     if (is_yes_no_prompt or is_open_ended) and not asks_years:
         return None
     asks_duration = asks_years or any(w in q_lower for w in [
@@ -160,8 +163,8 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         if any(w in q_lower for w in ["lakh", "number", "in lpa", "fixed", "variable"]):
             return "5.19"
         return candidate.get("current_ctc", "5.19 LPA")
-    if any(k in q_lower for k in ["last working day", "lwd"]):
-        return candidate.get("notice_period", "30 days")
+    if any(k in q_lower for k in ["last working day", "lwd", "how many days", "days can you join"]):
+        return "30" if "how many days" in q_lower else candidate.get("notice_period", "30 days")
     if "middle name" in q_lower:
         return "NA"
 
@@ -362,7 +365,7 @@ def generate_ai_screening_answer(
         return skill_yrs
 
     # Deterministic CTC / ECTC guard (avoid LLM confusing Current vs Expected CTC)
-    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package", "last working day", "lwd", "middle name")):
+    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package", "last working day", "lwd", "middle name", "how many days", "days can you join")):
         return _word_based_screening_answer(clean_q, candidate, job)
 
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding
@@ -953,6 +956,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, ollama_base: str =
                         "bond", "service agreement", "ex-employee", "ex employee", "former employee",
                         "past employee", "ex-any", "worked here before", "worked before", "worked with us",
                         "work permit", "visa sponsorship", "require sponsorship",
+                        "partner or customer", "currently employed by", "employed by a",
                     ]):
                         chosen = page.query_selector(
                             ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No'), "

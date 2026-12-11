@@ -110,13 +110,15 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
     Return '2.5' for Computer Vision / Image Processing / AI / ML / Python / Cloud Deployment,
     or '1.5' for any other skill when asked for years/experience duration.
     """
-    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer"]):
+    if any(w in q_lower for w in ["rate yourself", "rating", "out of 10", "ctc", "salary", "notice", "offer", "days", "join", "lwd", "working day"]):
         return None
     asks_years = any(w in q_lower for w in [
         "how many", "how much", "years", "yrs", "in year", "number of year", "duration",
     ])
     is_yes_no_prompt = bool(re.match(r"^(?:do|have|are|did|can|is|were|will|would)\s+you\b|^(?:which|what)\b", q_lower.strip()))
-    is_open_ended = any(p in q_lower for p in ("explain ", "describe ", "tell us", "project you", "briefly"))
+    is_open_ended = any(p in q_lower for p in ("explain ", "describe ", "tell us", "project you", "briefly")) or bool(
+        re.search(r"\b(?:which|what)\s+(?:areas|technologies|skills|tools|models|frameworks|languages)\b", q_lower)
+    )
     if (is_yes_no_prompt or is_open_ended) and not asks_years:
         return None
     asks_duration = asks_years or any(w in q_lower for w in [
@@ -129,13 +131,13 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
     core_phrases = [
         "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
         "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
-        "llm", "rag", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
-        "tensorflow", "scikit-learn", "data science", "neural network", "agentic",
-        "python", "fastapi", "flask", "django", "cloud", "deployment", "aws", "azure",
+        "llm", "rag", "retrieval augmented generation", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
+        "tensorflow", "scikit-learn", "data science", "neural network", "agentic", "model context protocol",
+        "python", "fastapi", "fast api", "flask", "django", "cloud", "deployment", "aws", "azure",
         "gcp", "docker", "kubernetes", "mlops", "ci/cd", "databricks", "pyspark", "sql", "mongodb",
     ]
     is_core = any(p in q_lower for p in core_phrases) or any(
-        re.search(r"\b" + re.escape(tok) + r"\b", q_lower) for tok in ["ai", "ml", "cv", "dl", "nlp", "ocr"]
+        re.search(r"\b" + re.escape(tok) + r"\b", q_lower) for tok in ["ai", "ml", "cv", "dl", "nlp", "ocr", "mcp"]
     )
     return "2.5" if is_core else "1.5"
 

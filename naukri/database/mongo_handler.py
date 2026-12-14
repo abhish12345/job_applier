@@ -90,11 +90,20 @@ class NaukriMongoHandler:
     def get_jobs_not_applied(self, cooldown_days: int = 30) -> list[dict]:
         """Return unapplied jobs sorted by estimated posted date (latest first)."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
+        fail_cutoff = datetime.now(timezone.utc) - timedelta(days=3)
         applied_ids = set(
             d["job_id"] for d in self.applied.find(
                 {
-                    "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
-                    "applied_at": {"$gte": cutoff}
+                    "$or": [
+                        {
+                            "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
+                            "applied_at": {"$gte": cutoff},
+                        },
+                        {
+                            "status": "failed",
+                            "applied_at": {"$gte": fail_cutoff},
+                        },
+                    ]
                 },
                 {"job_id": 1}
             )

@@ -132,7 +132,7 @@ def _resolve_skill_experience(q_lower: str) -> str | None:
         "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
         "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
         "llm", "rag", "retrieval augmented generation", "langchain", "llamaindex", "transformers", "huggingface", "pytorch",
-        "tensorflow", "scikit-learn", "data science", "neural network", "agentic", "model context protocol",
+        "tensorflow", "scikit-learn", "data science", "data scientist", "neural network", "image and video", "video data", "temporal model", "agentic", "model context protocol",
         "python", "fastapi", "fast api", "flask", "django", "cloud", "deployment", "aws", "azure",
         "gcp", "docker", "kubernetes", "mlops", "ci/cd", "databricks", "pyspark", "sql", "mongodb",
     ]

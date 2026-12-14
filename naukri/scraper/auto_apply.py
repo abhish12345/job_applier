@@ -102,7 +102,8 @@ CORE_2_5_SKILL_PHRASES = [
     "computer vision", "opencv", "image processing", "yolo", "object detection", "segmentation",
     "machine learning", "deep learning", "artificial intelligence", "generative ai", "genai",
     "llm", "rag", "retrieval augmented generation", "langchain", "llamaindex", "transformers",
-    "huggingface", "pytorch", "tensorflow", "scikit-learn", "data science", "neural network",
+    "huggingface", "pytorch", "tensorflow", "scikit-learn", "data science", "data scientist",
+    "neural network", "image and video", "video data", "temporal model",
     "agentic", "model context protocol", "python", "fastapi", "fast api", "flask", "django",
     "cloud", "deployment", "aws", "azure", "gcp", "docker", "kubernetes", "mlops", "ci/cd",
     "databricks", "pyspark", "sql", "mongodb",
@@ -165,6 +166,10 @@ def _word_based_screening_answer(clean_q: str, candidate: dict, job: dict) -> st
         return candidate.get("current_ctc", "5.19 LPA")
     if any(k in q_lower for k in ["last working day", "lwd", "how many days", "days can you join"]):
         return "30" if "how many days" in q_lower else candidate.get("notice_period", "30 days")
+    if any(k in q_lower for k in ["current location", "current locality", "hometown"]):
+        return "Noida"
+    if any(k in q_lower for k in ["preferred location", "preferred job location"]):
+        return "Noida, Bengaluru, Hyderabad"
     if "middle name" in q_lower:
         return "NA"
 
@@ -365,7 +370,7 @@ def generate_ai_screening_answer(
         return skill_yrs
 
     # Deterministic CTC / ECTC guard (avoid LLM confusing Current vs Expected CTC)
-    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package", "last working day", "lwd", "middle name", "how many days", "days can you join")):
+    if any(k in clean_q.lower() for k in ("ctc", "ectc", "salary", "compensation", "package", "last working day", "lwd", "middle name", "how many days", "days can you join", "current location", "current locality", "preferred location", "preferred job location", "hometown")):
         return _word_based_screening_answer(clean_q, candidate, job)
 
     # Step 1: If Ollama model is available, use Gemma 3 with Knowledge Base grounding

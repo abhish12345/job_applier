@@ -47,10 +47,11 @@ def _build_followup_body(company: str, orig_subject: str) -> str:
         return clean_email_body(ai_body)
 
     comp_phrase = f" at {company}" if company and company.lower() != "your team" else ""
+    notice = getattr(Config, "NOTICE_PERIOD", "30 days")
     return (
         f"Hi there,\n\n"
         f"I wanted to briefly follow up on my earlier note regarding the {Config.YOUR_ROLE} opportunity{comp_phrase}. "
-        f"I bring {Config.YOUR_EXPERIENCE} of hands-on experience building production LLM/RAG pipelines, PyTorch models, and FastAPI services, and can join within {Config.NOTICE_PERIOD}.\n\n"
+        f"I bring {Config.YOUR_EXPERIENCE} of hands-on experience building production LLM/RAG pipelines, PyTorch models, and FastAPI services, and can join within {notice}.\n\n"
         f"I've re-attached my resume — would you be open to a quick 15-minute call this week?"
     )
 

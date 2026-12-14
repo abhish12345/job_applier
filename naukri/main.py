@@ -528,6 +528,13 @@ def run_pipeline():
     except Exception as fu_err:
         print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
 
+    # Auto-bump Naukri profile freshness so recruiters see the profile as updated today
+    try:
+        from naukri.tools.refresh_profile import refresh_naukri_profile
+        refresh_naukri_profile()
+    except Exception as rf_err:
+        print(f"[Naukri Refresh] ⚠️ Skipped: {rf_err}")
+
 
 if __name__ == "__main__":
     run_pipeline()

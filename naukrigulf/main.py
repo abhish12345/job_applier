@@ -46,8 +46,13 @@ def is_ng_job_relevant(job: dict) -> bool:
     if not is_job_relevant(job, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
         return False
     title_low = (job.get("title") or "").lower()
+    if any(t in title_low for t in (
+        "uae national", "emirati", "saudi national",
+        "account executive", "interior design", "sales", "marketing", "recruiter",
+    )):
+        return False
     if any(re.search(r"\b" + re.escape(t) + r"\b", title_low) for t in (
-        "svp", "evp", "avp", "professor", "adjunct", "faculty", "lecturer", "dean",
+        "svp", "evp", "avp", "professor", "adjunct", "faculty", "lecturer", "dean", "hr",
     )):
         return False
     posted = (job.get("posted_date") or "").lower()
@@ -197,6 +202,11 @@ def run_pipeline():
             print("\n🔗 EXTERNAL ATS LINKS:")
             for x in external_links[:10]:
                 print(f"  • {x.get('company')} — {x.get('title')}: {x.get('apply_url')}")
+        try:
+            from tools.follow_up import run_followups
+            run_followups(dry_run=False, limit=10, sent_collections=["ng_sent_emails"])
+        except Exception as fu_err:
+            print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
     finally:
         if browser_bundle:
             try:

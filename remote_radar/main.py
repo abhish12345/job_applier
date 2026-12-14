@@ -249,6 +249,13 @@ def run_pipeline(dry_run: bool = False):
     print(f"\n[Remote Radar] 🏁 Done in {elapsed} | Direct-email matches: {len(email_matches)} | Emails sent: {sent_count}")
     db.close()
 
+    if not dry_run:
+        try:
+            from tools.follow_up import run_followups
+            run_followups(dry_run=False, limit=10, sent_collections=["rr_sent_emails"])
+        except Exception as fu_err:
+            print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Direct Startup ATS Radar & Auto-Applier")

@@ -118,6 +118,24 @@ def print_dashboard():
     print(f"  Cold Emails      : {rr_em.count_documents({})} found"
           f" | {rr_em.count_documents({'status': 'invalid'})} invalid"
           f" | {rr_sent.count_documents({})} sent")
+
+    # ── 5. Naukrigulf (UAE / Dubai) ──────────────────────────────
+    ng_jobs = db["ng_scraped_jobs"]
+    ng_app = db["ng_applied_jobs"]
+    ng_em = db["ng_extracted_emails"]
+    ng_sent = db["ng_sent_emails"]
+    print("\n[Naukrigulf (UAE / Dubai)]")
+    print(f"  Scraped Jobs     : {ng_jobs.count_documents({})}")
+    print(f"  Applied (Total)  : {ng_app.count_documents({'status': 'applied'})}"
+          f" | 24h: {_count_window(ng_app, 'applied_at', {'status': 'applied'}, hours=24)}"
+          f" | 7d: {_count_window(ng_app, 'applied_at', {'status': 'applied'}, days=7)}")
+    print(f"  Ineligible / 404 : {ng_app.count_documents({'status': 'ineligible'})} ineligible"
+          f" | {ng_app.count_documents({'status': 'closed'})} closed"
+          f" | {ng_app.count_documents({'status': 'failed'})} failed")
+    print(f"  External ATS     : {ng_app.count_documents({'status': 'external_ats'})}")
+    print(f"  Cold Emails      : {ng_em.count_documents({})} found"
+          f" | {ng_em.count_documents({'status': 'invalid'})} invalid"
+          f" | {ng_sent.count_documents({})} sent")
     print("=" * 64)
 
     client.close()

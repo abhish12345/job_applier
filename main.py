@@ -288,6 +288,13 @@ def run_pipeline():
 
     db.close()
 
+    # Auto-send Day-4..14 follow-ups for LinkedIn contacts
+    try:
+        from tools.follow_up import run_followups
+        run_followups(dry_run=False, limit=15, sent_collections=[Config.MONGO_SENT_COLLECTION])
+    except Exception as fu_err:
+        print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
+
 
 if __name__ == "__main__":
     run_pipeline()

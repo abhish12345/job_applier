@@ -90,7 +90,7 @@ def _load_screening_knowledge_base() -> tuple[list[dict], str, dict]:
             f"Walk-in / In-Person Interview: Ready and available to attend walk-in drive in person",
             f"Service Bond: No, not open to service agreement bonds",
             f"Shift Flexibility: Yes, comfortable in flexible shifts | Weekend Support: Yes, available for on-call",
-            f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2022')}, Backlogs: None)",
+            f"Education: {profile.get('highest_qualification', 'B.Tech in Electronics & Communication')} (Graduated: {profile.get('graduation_year', '2024')}, Backlogs: None)",
             f"Offers in Hand: {profile.get('offers_in_hand', '1')}",
             f"Technical Skills: {profile.get('key_skills', 'Python, Machine Learning, Deep Learning, Computer Vision, OpenCV, Image Processing, YOLO, Generative AI, LLMs, RAG, PyTorch, LangChain, FastAPI, Docker, Cloud Deployment (AWS, Azure), Databricks, SQL, MongoDB')}",
             "Skill Experience Breakdown: 2.5 years in Computer Vision, Image Processing, OpenCV, YOLO, AI, Machine Learning, Deep Learning, LLMs, RAG, GenAI, Python, FastAPI, and Cloud Deployment (AWS, Azure, Docker, MLOps). 1.5 years in any other secondary technical skill (such as C++, Java, etc.). Never answer No to 'how many years / how much experience' skill questions.",

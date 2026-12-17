@@ -202,15 +202,6 @@ def run_pipeline():
             print("\n🔗 EXTERNAL ATS LINKS:")
             for x in external_links[:10]:
                 print(f"  • {x.get('company')} — {x.get('title')}: {x.get('apply_url')}")
-        try:
-            import importlib.util
-            _fu_path = Path(__file__).resolve().parent.parent / "tools" / "follow_up.py"
-            _spec = importlib.util.spec_from_file_location("root_follow_up", _fu_path)
-            _fu_mod = importlib.util.module_from_spec(_spec)
-            _spec.loader.exec_module(_fu_mod)
-            _fu_mod.run_followups(dry_run=False, limit=10, sent_collections=["ng_sent_emails"])
-        except Exception as fu_err:
-            print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
     finally:
         if browser_bundle:
             try:

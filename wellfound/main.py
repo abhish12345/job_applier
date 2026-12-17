@@ -511,17 +511,6 @@ def run_pipeline():
     _print_summary(start_time, all_jobs, apply_results, to_send, sent_count, db)
     db.close()
 
-    # Auto-send Day-4..14 follow-ups for Wellfound contacts
-    try:
-        import importlib.util
-        _fu_path = Path(__file__).resolve().parent.parent / "tools" / "follow_up.py"
-        _spec = importlib.util.spec_from_file_location("root_follow_up", _fu_path)
-        _fu_mod = importlib.util.module_from_spec(_spec)
-        _spec.loader.exec_module(_fu_mod)
-        _fu_mod.run_followups(dry_run=False, limit=10, sent_collections=["wf_sent_emails"])
-    except Exception as fu_err:
-        print(f"[Follow-Up] ⚠️ Skipped: {fu_err}")
-
 
 def _print_summary(start_time, all_jobs, apply_results, emails_sent_list,
                    sent_count, db):
